@@ -7,13 +7,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "seed:payments": "cross-env NODE_ENV=development node scripts/seedPayments.js",
-    "seed:payments:dry": "cross-env NODE_ENV=development node scripts/seedPayments.js --dry-run",
     "seed:superadmin": "node scripts/seedSuperAdmin.js",
-    "migrate:audit-events": "node scripts/migrate_admin_audit_events.js",
     "lint": "eslint .",
     "test:postgres-rollback": "node --test tests/syllabusTransaction.integration.test.js",
-    "test": "cross-env NODE_ENV=test TEST_DB_DIALECT=sqlite TEST_DB_STORAGE=:memory: node --test"
+    "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -29,8 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "cross-env": "^10.1.0",
-    "eslint": "^10.17.0",
+    "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "nodemon": "^3.1.11",
     "sqlite3": "^6.0.1"

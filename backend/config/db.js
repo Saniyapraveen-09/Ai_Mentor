@@ -1,17 +1,13 @@
 import fs from "fs";
 import { Sequelize } from "sequelize";
 import dotenv from "dotenv";
-import buildLogger from "../utils/logger.js";
-
-const log = buildLogger("DB");
 
 const isTestEnvironment = process.env.NODE_ENV === "test";
+const isProduction = process.env.NODE_ENV === "production";
 
 if (!isTestEnvironment) {
   dotenv.config();
 }
-
-const isProduction = process.env.NODE_ENV === "production";
 
 // Tests use inert local metadata and never inherit production database settings.
 const connectionString = isTestEnvironment ? null : process.env.NEON_DATABASE_URL;
@@ -95,7 +91,7 @@ if (isTestEnvironment && process.env.TEST_DB_DIALECT === "sqlite") {
 } else if (isTestEnvironment) {
   sequelize = new Sequelize("ai_mentor_test", "test_user", "test_password", {
     host: "127.0.0.1",
-    port: Number(process.env.TEST_DB_PORT || 5432),
+    port: 5432,
     dialect: "postgres",
     logging: false,
   });
@@ -130,9 +126,9 @@ if (isTestEnvironment && process.env.TEST_DB_DIALECT === "sqlite") {
 async function connectDB() {
   try {
     await sequelize.authenticate();
-    log.info("Database connected successfully.");
+    console.log("✅ Database connected successfully.");
   } catch (error) {
-    log.error({ err: error }, "Database connection failed");
+    console.error("❌ Database connection failed:", error.message);
     throw error;
   }
 }

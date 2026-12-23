@@ -1,6 +1,5 @@
-import { Lesson, LessonContent } from "../models/index.js";
-import { sequelize } from "../config/db.js";
-import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
+import { LessonContent } from "../models/index.js";
+import { getAIServiceHeaders } from "../utils/aiService.js";
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_INTRODUCTION_LENGTH = 5000;
@@ -61,7 +60,7 @@ export const requestSummary = async (
 
   let headers;
   try {
-    headers = await getAIServiceHeaders(serviceKey);
+    headers = getAIServiceHeaders(serviceKey);
   } catch {
     throw new SummaryServiceError("SERVICE_CONFIGURATION", 500);
   }
@@ -127,85 +126,12 @@ export const requestSummary = async (
 export const persistSummary = async (
   lessonId,
   { introduction, keyConcepts },
-  { LessonModel = Lesson, LessonContentModel = LessonContent, sequelizeInstance = sequelize } = {},
+  { LessonContentModel = LessonContent } = {},
 ) => {
-  return sequelizeInstance.transaction(async (transaction) => {
-    const lesson = await LessonModel.findByPk(lessonId, {
-      transaction,
-      lock: transaction.LOCK?.UPDATE,
-    });
-
-    if (!lesson) {
-      throw new Error("Lesson not found");
-    }
-
-    const existing = await LessonContentModel.findOne({
-      where: { lessonId },
-      transaction,
-      lock: transaction.LOCK?.UPDATE,
-    });
-
-    if (existing) {
-      await existing.update({ introduction, keyConcepts }, { transaction });
-      return existing;
-    }
-
-    return LessonContentModel.create({ lessonId, introduction, keyConcepts }, { transaction });
-  });
-};
-export const getSummaryVersion = async (lessonId, { LessonContentModel = LessonContent } = {}) => {
   const existing = await LessonContentModel.findOne({ where: { lessonId } });
-
-  return existing
-    ? {
-        id: existing.id,
-        updatedAt: existing.updatedAt?.toISOString() ?? null,
-      }
-    : null;
-};
-export const acceptSummary = async (
-  lessonId,
-  { introduction, keyConcepts },
-  expectedVersion,
-  { LessonModel = Lesson, LessonContentModel = LessonContent, sequelizeInstance = sequelize } = {},
-) => {
-  return sequelizeInstance.transaction(async (transaction) => {
-    const lesson = await LessonModel.findByPk(lessonId, {
-      transaction,
-      lock: transaction.LOCK?.UPDATE,
-    });
-
-    if (!lesson) {
-      throw new Error("Lesson not found");
-    }
-
-    const existing = await LessonContentModel.findOne({
-      where: { lessonId },
-      transaction,
-      lock: transaction.LOCK?.UPDATE,
-    });
-
-    const currentVersion = existing
-      ? {
-          id: existing.id,
-          updatedAt: existing.updatedAt?.toISOString() ?? null,
-        }
-      : null;
-
-    if (
-      currentVersion?.id !== expectedVersion?.id ||
-      currentVersion?.updatedAt !== expectedVersion?.updatedAt
-    ) {
-      const error = new Error("Summary changed while it was being reviewed");
-      error.code = "SUMMARY_VERSION_CONFLICT";
-      throw error;
-    }
-
-    if (existing) {
-      await existing.update({ introduction, keyConcepts }, { transaction });
-      return existing;
-    }
-
-    return LessonContentModel.create({ lessonId, introduction, keyConcepts }, { transaction });
-  });
+  if (existing) {
+    await existing.update({ introduction, keyConcepts });
+    return existing;
+  }
+  return LessonContentModel.create({ lessonId, introduction, keyConcepts });
 };

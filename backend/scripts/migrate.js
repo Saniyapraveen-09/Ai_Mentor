@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { Umzug, SequelizeStorage } from "umzug";
 import { DataTypes, QueryTypes } from "sequelize";
 import { sequelize, connectDB } from "../config/db.js";
@@ -16,42 +16,12 @@ const ownershipTable = "MigrationOwnership";
 const PGVECTOR_MIGRATION = "20261206190000-enable-pgvector-extension.cjs";
 const MINIMUM_PGVECTOR_VERSION = "0.5.0";
 
-const baselineNames = [
+const migrationNames = [
   "20250531000000-create-payment.cjs",
   "20261008190000-add-userId-to-aivideo.cjs",
   "20261008191600-add-meta-to-aivideos.cjs",
   PGVECTOR_MIGRATION,
 ];
-
-export const rollbackMigrationNames = [
-  ...baselineNames,
-  "20261127193000-add-payment-integrity-constraints.cjs",
-  "20261211000000-add-deleted-at-to-calendar-tasks.cjs",
-  "20261214000000-align-shared-schema.cjs",
-  "20261214010000-video-voice-key.cjs",
-];
-
-/**
- * Selects the latest versioned migration and refuses rollback if it is not
- * in the explicitly supported rollback set.
- */
-export function selectRollbackMigration(
-  executedMigrations,
-  eligibleNames = rollbackMigrationNames,
-) {
-  if (!Array.isArray(executedMigrations) || executedMigrations.length === 0) {
-    return null;
-  }
-
-  const latest = [...executedMigrations].sort((a, b) => a.name.localeCompare(b.name)).at(-1);
-  if (!eligibleNames.includes(latest.name)) {
-    throw new Error(
-      `Refusing to roll back: latest executed migration "${latest.name}" is not eligible for rollback.`,
-    );
-  }
-
-  return latest;
-}
 
 function compareVersions(actual, minimum) {
   const a = actual.split(".").map(Number);
@@ -193,13 +163,8 @@ async function showStatus() {
   }
 }
 
-export async function baseline({
-  queryInterface: qi = queryInterface,
-  sequelizeInstance = sequelize,
-  storage = umzug.storage,
-  umzugInstance = umzug,
-} = {}) {
-  const tables = await qi.showAllTables();
+async function baseline() {
+  const tables = await queryInterface.showAllTables();
 
   const tableNames = tables.map((table) =>
     (typeof table === "string" ? table : table.tableName).toLowerCase(),
@@ -209,8 +174,8 @@ export async function baseline({
     throw new Error("Baseline failed: Payments and AIVideos tables must already exist.");
   }
 
-  const payments = await qi.describeTable("Payments");
-  const aiVideos = await qi.describeTable("AIVideos");
+  const payments = await queryInterface.describeTable("Payments");
+  const aiVideos = await queryInterface.describeTable("AIVideos");
 
   const requiredPayments = [
     "id",
@@ -239,17 +204,17 @@ export async function baseline({
     }
   }
 
-  const [vectorExtensions] = await sequelizeInstance.query(
+  const [vectorExtensions] = await sequelize.query(
     `SELECT extversion
      FROM pg_extension
      WHERE extname = 'vector';`,
   );
 
-  const executed = await umzugInstance.executed();
+  const executed = await umzug.executed();
   const executedNames = new Set(executed.map((migration) => migration.name));
   const skippedMigrations = [];
 
-  for (const name of baselineNames) {
+  for (const name of migrationNames) {
     if (name === PGVECTOR_MIGRATION) {
       if (vectorExtensions.length === 0) {
         skippedMigrations.push(`${name}: pgvector is not installed.`);
@@ -269,7 +234,7 @@ export async function baseline({
     }
 
     if (!executedNames.has(name)) {
-      await storage.logMigration({ name });
+      await umzug.storage.logMigration({ name });
       executedNames.add(name);
       console.log(`[BASELINED] ${name}`);
     }
@@ -306,7 +271,11 @@ async function main() {
       await ensureOwnershipTable();
 
       const executedMigrations = await umzug.executed();
-      const lastMigration = selectRollbackMigration(executedMigrations, rollbackMigrationNames);
+
+      const lastMigration = executedMigrations
+        .filter(({ name }) => migrationNames.includes(name))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .at(-1);
 
       if (!lastMigration) {
         console.log("No migrations to undo.");
@@ -326,12 +295,7 @@ async function main() {
   }
 }
 
-const isDirectRun =
-  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-
-if (isDirectRun) {
-  main().catch((error) => {
-    console.error("Migration error:", error);
-    process.exitCode = 1;
-  });
-}
+main().catch((error) => {
+  console.error("Migration error:", error);
+  process.exitCode = 1;
+});

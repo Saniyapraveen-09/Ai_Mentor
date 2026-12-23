@@ -81,6 +81,7 @@ export const submitFeedback = async (req, res, next) => {
       totalReviews,
     });
   } catch (error) {
+    console.error("SUBMIT FEEDBACK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -91,7 +92,6 @@ export const submitFeedback = async (req, res, next) => {
         [],
         error?.message || "Failed to submit review",
       ),
-      error,
     );
   }
 };
@@ -138,6 +138,7 @@ export const getCourseFeedback = async (req, res, next) => {
       })),
     });
   } catch (error) {
+    console.error("GET FEEDBACK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -148,7 +149,6 @@ export const getCourseFeedback = async (req, res, next) => {
         [],
         error?.message || "Failed to load reviews",
       ),
-      error,
     );
   }
 };
@@ -177,6 +177,7 @@ export const getMyFeedback = async (req, res, next) => {
       },
     });
   } catch (error) {
+    console.error("GET MY FEEDBACK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -187,7 +188,6 @@ export const getMyFeedback = async (req, res, next) => {
         [],
         error?.message || "Failed to load your review",
       ),
-      error,
     );
   }
 };
@@ -226,6 +226,7 @@ export const deleteFeedback = async (req, res, next) => {
       totalReviews: parseInt(result[0]?.totalReviews || 0, 10),
     });
   } catch (error) {
+    console.error("DELETE FEEDBACK ERROR:", error);
     return forwardError(
       next,
       res,
@@ -236,7 +237,6 @@ export const deleteFeedback = async (req, res, next) => {
         [],
         error?.message || "Failed to delete review",
       ),
-      error,
     );
   }
 };

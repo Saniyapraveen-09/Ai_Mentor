@@ -7,7 +7,6 @@ export default defineConfig((env) =>
     defineConfig({
       test: {
         environment: "jsdom",
-        maxWorkers: 2,
         setupFiles: [],
       },
     }),

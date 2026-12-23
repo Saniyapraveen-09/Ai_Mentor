@@ -34,7 +34,6 @@ AIVideo.init(
       type: DataTypes.STRING,
       allowNull: false,
     },
-    voiceKey: { type: DataTypes.STRING(64), allowNull: false, defaultValue: "" },
     videoUrl: {
       type: DataTypes.STRING,
       allowNull: true,
@@ -71,8 +70,7 @@ AIVideo.init(
     indexes: [
       {
         unique: true,
-        name: "ai_video_voice_variant",
-        fields: ["courseId", "lessonId", "celebrity", "voiceKey"],
+        fields: ["courseId", "lessonId", "celebrity"],
       },
     ],
   },

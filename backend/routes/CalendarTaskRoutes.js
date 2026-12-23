@@ -6,7 +6,6 @@ import {
   createCalendarTask,
   updateCalendarTask,
   deleteCalendarTask,
-  restoreCalendarTask,
 } from "../controllers/calendarTaskController.js";
 import {
   createCalendarTaskSchema,
@@ -21,5 +20,4 @@ router
   .route("/:id")
   .put(protect, validate(updateCalendarTaskSchema), updateCalendarTask)
   .delete(protect, deleteCalendarTask);
-router.route("/:id/restore").post(protect, restoreCalendarTask);
 export default router;

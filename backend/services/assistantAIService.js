@@ -1,12 +1,19 @@
-import { getAIServiceHeaders } from "../../shared/server/ai-client.mjs";
 import buildLogger from "../utils/logger.js";
-import { APP_ROUTES } from "./routeMap.js";
-import { sanitizeCourseChunk, extractSafeNavigationRoute } from "../../chunkGuard.mjs";
 
 const logger = buildLogger("ASSISTANT_AI");
 
 const TIMEOUT_MS = 20000;
-const ALLOWED_APP_ROUTES = new Set(Object.values(APP_ROUTES));
+
+const MESSAGES = {
+  config: "The AI Assistant is currently offline. Please try again later.",
+  rate_limited:
+    "I am receiving too many requests right now. Please wait a moment and ask me again!",
+  unavailable: "The AI service is temporarily unavailable. Please try again shortly.",
+  timeout: "The AI service took too long to respond. Please try again shortly.",
+  network: "The AI service is temporarily unavailable. Please try again shortly.",
+  generic: "The AI Assistant is currently unavailable. Please try again later.",
+  malformed_response: "The AI Assistant couldn't generate a response. Please try again.",
+};
 
 export const askAssistantAI = async ({
   context,
@@ -23,30 +30,21 @@ export const askAssistantAI = async ({
     return {
       ok: false,
       category: "config",
-      message: null,
+      message: MESSAGES.config,
     };
   }
-
-  const safeMessage = sanitizeCourseChunk(message);
-  const safeContext =
-    context && typeof context === "object" && Array.isArray(context.courseChunks)
-      ? {
-          ...context,
-          courseChunks: context.courseChunks.map((chunk) => sanitizeCourseChunk(chunk)),
-        }
-      : context;
 
   try {
     const response = await fetch(`${url.replace(/\/+$/, "")}/assistant/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(await getAIServiceHeaders(key)),
+        "x-service-key": key,
       },
       body: JSON.stringify({
-        message: safeMessage,
+        message,
         history,
-        context: safeContext,
+        context,
         ...(courseId !== undefined ? { courseId } : {}),
         ...(userId !== undefined ? { userId } : {}),
       }),
@@ -68,7 +66,7 @@ export const askAssistantAI = async ({
       return {
         ok: false,
         category,
-        message: null,
+        message: MESSAGES[category],
       };
     }
 
@@ -80,15 +78,7 @@ export const askAssistantAI = async ({
       return {
         ok: false,
         category: "malformed_response",
-        message: null,
-      };
-    }
-
-    if (data?.error) {
-      return {
-        ok: false,
-        category: data.error,
-        message: null,
+        message: MESSAGES.malformed_response,
       };
     }
 
@@ -96,21 +86,22 @@ export const askAssistantAI = async ({
       return {
         ok: false,
         category: "malformed_response",
-        message: null,
+        message: MESSAGES.malformed_response,
       };
     }
 
-    const safeRoute = extractSafeNavigationRoute({
-      explicitSystemRoute: data.route,
-      allowSourceRoutes: false,
-      allowedRoutes: ALLOWED_APP_ROUTES,
-    });
+    if (data.error) {
+      return {
+        ok: false,
+        category: data.error,
+        message: data.reply,
+      };
+    }
 
     return {
       ok: true,
       text: data.reply,
-      route: safeRoute,
-      refused: data.refused === true,
+      route: data.route,
     };
   } catch (error) {
     const category =
@@ -121,7 +112,7 @@ export const askAssistantAI = async ({
     return {
       ok: false,
       category,
-      message: null,
+      message: MESSAGES[category],
     };
   }
 };

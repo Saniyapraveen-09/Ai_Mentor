@@ -1,3 +1,4 @@
+
 import asyncio
 import importlib.util
 import sys
@@ -55,20 +56,24 @@ def make_text_pdf():
     for text in (b"Hello PDF", b"Second page text"):
         page = writer.add_blank_page(width=300, height=300)
 
-        font = DictionaryObject(
-            {
-                NameObject("/Type"): NameObject("/Font"),
-                NameObject("/Subtype"): NameObject("/Type1"),
-                NameObject("/BaseFont"): NameObject("/Helvetica"),
-            }
-        )
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        })
 
-        fonts = DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+        fonts = DictionaryObject({
+            NameObject("/F1"): writer._add_object(font)
+        })
 
-        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): fonts
+        })
 
         stream = DecodedStreamObject()
-        stream.set_data(b"BT /F1 12 Tf 20 100 Td (" + text + b") Tj ET")
+        stream.set_data(
+            b"BT /F1 12 Tf 20 100 Td (" + text + b") Tj ET"
+        )
 
         page[NameObject("/Contents")] = writer._add_object(stream)
 
@@ -142,7 +147,8 @@ def test_rejects_pdf_without_extractable_text():
 def test_timeout_raises_typed_error(tmp_path):
     slow_worker = tmp_path / "slow_worker.py"
     slow_worker.write_text(
-        "import time\ntime.sleep(2)\n",
+        "import time\n"
+        "time.sleep(2)\n",
         encoding="utf-8",
     )
 

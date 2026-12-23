@@ -18,6 +18,7 @@ const seedSuperAdmin = async () => {
 
   try {
     await connectDB();
+    await Admin.sync();
 
     const existingAdmin = await Admin.findOne({ where: { email } });
     if (existingAdmin) {

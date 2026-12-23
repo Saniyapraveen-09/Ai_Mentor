@@ -58,6 +58,5 @@ export const CourseReports = sequelize.define(
   {
     timestamps: true,
     tableName: "CourseReports",
-    indexes: [{ fields: ["createdAt"] }, { fields: ["status", "createdAt"] }],
   },
 );

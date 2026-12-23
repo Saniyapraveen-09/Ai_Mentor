@@ -53,7 +53,6 @@ User.init(
       allowNull: false,
     },
 
-    isBlocked: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     status: {
       type: DataTypes.ENUM("active", "on-hold"),
       defaultValue: "active",
@@ -119,16 +118,12 @@ User.init(
       type: DataTypes.DATE,
       allowNull: true,
     },
+
     // Tracks whether the user has completed first-time onboarding
     // (bio, avatar, and for Google users: name + password)
     isProfileComplete: {
       type: DataTypes.BOOLEAN,
       defaultValue: false,
-    },
-
-    sessions: {
-      type: DataTypes.JSONB,
-      defaultValue: [],
     },
   },
   {
@@ -162,45 +157,9 @@ User.init(
   },
 );
 
-export const SAFE_USER_EXPORT_FIELDS = Object.freeze([
-  "id",
-  "firstName",
-  "lastName",
-  "name",
-  "email",
-  "role",
-  "status",
-  "bio",
-  "avatar_url",
-  "isProfileComplete",
-  "purchasedCourses",
-  "analytics",
-  "settings",
-  "createdAt",
-  "updatedAt",
-]);
-
-export const EXCLUDED_USER_EXPORT_FIELDS = Object.freeze([
-  "password",
-  "passwordChangedAt",
-  "googleId",
-  "resetPasswordToken",
-  "resetPasswordExpires",
-]);
-
 User.prototype.matchPassword = async function (enteredPassword) {
   if (!this.password) return false;
   return await bcrypt.compare(enteredPassword, this.password);
-};
-
-User.prototype.toSafeExportData = function () {
-  const safeUser = {};
-  for (const field of SAFE_USER_EXPORT_FIELDS) {
-    if (this[field] !== undefined) {
-      safeUser[field] = this[field];
-    }
-  }
-  return safeUser;
 };
 
 export default User;

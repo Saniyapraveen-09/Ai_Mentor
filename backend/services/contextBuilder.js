@@ -152,17 +152,12 @@ export const buildUserContext = (user, preferences) => {
     ].join("\n\n"),
   );
 
-  // Keep the learner's language in the bounded prompt even on large profiles.
-  const locale = String(user?.settings?.appearance?.language ?? "en")
-    .toLowerCase()
-    .split("-")[0];
-  const language = ["ar", "de", "en", "es", "fr", "hi", "ja", "pt", "ru", "zh"].includes(locale)
-    ? locale
-    : "en";
-  sections.unshift(`Language:\n${language}`);
+  // 5. Settings (lowest priority, cut first if the budget is hit)
   sections.push(
-    `Theme:\n${truncate(user?.settings?.appearance?.theme, MAX_SETTING_CHARS) || "light"}`,
+    `Language:\n${truncate(user?.settings?.appearance?.language, MAX_SETTING_CHARS) || "en"}\n\n` +
+      `Theme:\n${truncate(user?.settings?.appearance?.theme, MAX_SETTING_CHARS) || "light"}`,
   );
 
+  // Final safety net: hard cap, counted in Unicode characters
   return cutChars(sections.join("\n\n"), MAX_USER_CONTEXT_CHARS);
 };

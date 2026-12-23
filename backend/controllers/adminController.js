@@ -43,6 +43,7 @@ const registerAdmin = async (req, res, next) => {
       role: admin.role,
     });
   } catch (error) {
+    console.error("REGISTER ADMIN ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -53,7 +54,6 @@ const registerAdmin = async (req, res, next) => {
         [],
         error?.message || "Admin registration failed",
       ),
-      error,
     );
   }
 };
@@ -91,6 +91,7 @@ const loginAdmin = async (req, res, next) => {
       return forwardError(next, res, new UnauthorizedError("Invalid email or password"));
     }
   } catch (error) {
+    console.error("LOGIN ADMIN ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -101,7 +102,6 @@ const loginAdmin = async (req, res, next) => {
         [],
         error?.message || "Admin login failed",
       ),
-      error,
     );
   }
 };
@@ -143,6 +143,7 @@ const deleteAdmin = async (req, res, next) => {
     await adminToDelete.destroy();
     res.json({ message: "Admin removed" });
   } catch (error) {
+    console.error("DELETE ADMIN ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -153,7 +154,6 @@ const deleteAdmin = async (req, res, next) => {
         [],
         error?.message || "Admin deletion failed",
       ),
-      error,
     );
   }
 };
@@ -456,6 +456,7 @@ const getAllEnrollments = async (req, res, next) => {
     // fallback
     return forwardError(next, res, new BadRequestError("Invalid type parameter"));
   } catch (error) {
+    console.error("ENROLLMENTS ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -466,7 +467,6 @@ const getAllEnrollments = async (req, res, next) => {
         [],
         error?.message || "Enrollment lookup failed",
       ),
-      error,
     );
   }
 };
@@ -567,6 +567,7 @@ const getAllPayments = async (req, res, next) => {
       data,
     });
   } catch (error) {
+    console.error("GET PAYMENTS ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -577,7 +578,6 @@ const getAllPayments = async (req, res, next) => {
         [],
         error?.message || "Payments lookup failed",
       ),
-      error,
     );
   }
 };
@@ -590,6 +590,7 @@ const getAllCourses = async (req, res, next) => {
       data: courses,
     });
   } catch (error) {
+    console.error("GET COURSES ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -600,7 +601,6 @@ const getAllCourses = async (req, res, next) => {
         [],
         error?.message || "Course lookup failed",
       ),
-      error,
     );
   }
 };
@@ -615,6 +615,7 @@ const getAllUsers = async (req, res, next) => {
       data: users,
     });
   } catch (error) {
+    console.error("GET USERS ERROR:", error.message);
     return forwardError(
       next,
       res,
@@ -625,7 +626,6 @@ const getAllUsers = async (req, res, next) => {
         [],
         error?.message || "User lookup failed",
       ),
-      error,
     );
   }
 };

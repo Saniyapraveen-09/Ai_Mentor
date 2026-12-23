@@ -7,7 +7,6 @@ import json
 import os
 import re
 import uuid
-import time
 from typing import Any
 from cachetools import TTLCache
 
@@ -19,46 +18,8 @@ job_lock = threading.Lock()
 shutdown_failed_jobs: set[str] = set()
 shutting_down: bool = False
 
-
-class JobStatusCache(TTLCache):
-    """Keep active job statuses available while applying TTL to terminal jobs."""
-
-    def __init__(self, maxsize: int, ttl: int, timer=time.monotonic):
-        super().__init__(maxsize=maxsize, ttl=ttl, timer=timer)
-        self.active_statuses: dict[str, dict] = {}
-
-    def __getitem__(self, key):
-        if key in self.active_statuses:
-            return self.active_statuses[key]
-
-        return super().__getitem__(key)
-
-    def __contains__(self, key):
-        return key in self.active_statuses or super().__contains__(key)
-
-    def get(self, key, default=None):
-        if key in self.active_statuses:
-            return self.active_statuses[key]
-
-        return super().get(key, default)
-
-    def set_active(self, key, status):
-        self.active_statuses[key] = status
-        super().__setitem__(key, status)
-
-    def finish(self, key):
-        status = self.active_statuses.pop(key, None)
-
-        if status is not None:
-            super().__setitem__(key, status)
-
-    def clear(self):
-        self.active_statuses.clear()
-        super().clear()
-
-
 # Cache configs: 1000 jobs, 1 hour TTL
-job_status: JobStatusCache = JobStatusCache(maxsize=1000, ttl=3600)
+job_status: TTLCache = TTLCache(maxsize=1000, ttl=3600)
 generation_cache: TTLCache = TTLCache(maxsize=1000, ttl=3600)
 
 
@@ -75,7 +36,9 @@ def compute_cache_key(data: LessonRequest) -> str:
             "speech_rate": data.speech_rate,
             "speech_pitch": data.speech_pitch,
             "preferences": (
-                data.preferences.model_dump(exclude_none=True) if data.preferences else {}
+                data.preferences.model_dump(exclude_none=True)
+                if data.preferences
+                else None
             ),
         },
         sort_keys=True,
@@ -87,12 +50,8 @@ def compute_cache_key(data: LessonRequest) -> str:
 
 def compute_base_filename(topic: str, force: bool = False) -> str:
     """Generate a clean, timestamped base filename for artifacts."""
-    normalized_whitespace = re.sub(r"\s+", "_", (topic or "").strip())
-    topic_clean = re.sub(r"[^\w-]", "", normalized_whitespace)
-    topic_clean = topic_clean[:81].strip("_-")
-    if not topic_clean:
-        topic_clean = "topic"
-
+    topic_clean = re.sub(r"[^\w\s-]", "", topic).strip().replace(" ", "_")
+    topic_clean = topic_clean[:81]
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     unique_suffix = uuid.uuid4().hex[:8]
     return f"{topic_clean}_{timestamp}_{unique_suffix}"
@@ -110,13 +69,14 @@ def queue_job(base_filename: str, cache_key: str | None = None, force: bool = Fa
     if not force and cache_key:
         generation_cache[cache_key] = base_filename
 
-    status = {
+    job_status[base_filename] = {
         "status": "queued",
         "meta": {
-            "timestamps": {"queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            "timestamps": {
+                "queued_at": datetime.datetime.now(datetime.timezone.utc).isoformat()
+            }
         },
     }
-    job_status.set_active(base_filename, status)
     active_jobs.add(base_filename)
 
 
@@ -137,29 +97,24 @@ def try_queue_job(
 
 def init_job_processing(base_filename: str) -> None:
     """Update job status to processing with a timestamp."""
-    status = job_status.get(base_filename, {})
-    status["status"] = "processing"
-
-    if "meta" not in status:
-        status["meta"] = {"timestamps": {}}
-
-    if "timestamps" not in status["meta"]:
-        status["meta"]["timestamps"] = {}
-
-    status["meta"]["timestamps"]["started_at"] = datetime.datetime.now(
-        datetime.timezone.utc
-    ).isoformat()
-
-    job_status.set_active(base_filename, status)
-
-
-def update_job_stage(base_filename: str, stage: str) -> None:
-    """Update the current generation stage for a job."""
     if base_filename not in job_status:
-        return
-
-    job_status[base_filename]["status"] = "processing"
-    job_status[base_filename]["stage"] = stage
+        job_status[base_filename] = {
+            "status": "processing",
+            "meta": {
+                "timestamps": {
+                    "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat()
+                }
+            },
+        }
+    else:
+        job_status[base_filename]["status"] = "processing"
+        if "meta" not in job_status[base_filename]:
+            job_status[base_filename]["meta"] = {"timestamps": {}}
+        if "timestamps" not in job_status[base_filename]["meta"]:
+            job_status[base_filename]["meta"]["timestamps"] = {}
+        job_status[base_filename]["meta"]["timestamps"]["started_at"] = (
+            datetime.datetime.now(datetime.timezone.utc).isoformat()
+        )
 
 
 def mark_job_failed(
@@ -174,7 +129,6 @@ def mark_job_failed(
         "source_video_missing": "Video rendering failed.",
         "ffmpeg_failed": "Video rendering failed.",
         "output_missing": "Video rendering failed.",
-        "ai_disclosure_failed": "AI disclosure watermark failed.",
         "provider_failed": "AI provider generation failed.",
         "generation_failed": "Lesson generation failed.",
     }
@@ -183,7 +137,6 @@ def mark_job_failed(
 
     try:
         status = job_status.setdefault(base_filename, {})
-
         if base_filename not in shutdown_failed_jobs:
             message = public_messages[failure_code]
             status["status"] = "failed"
@@ -197,10 +150,6 @@ def mark_job_failed(
             "failed_at",
             datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
-
-        job_status.set_active(base_filename, status)
-        job_status.finish(base_filename)
-
     finally:
         remove_failed_generation_cache(base_filename)
 
@@ -216,26 +165,20 @@ def mark_job_ready(
     """Mark a job as ready, store delivery URLs, and finalize metadata and completion timestamp."""
     if base_filename not in shutdown_failed_jobs:
         if base_filename in job_status:
-            status = job_status[base_filename]
-            status["status"] = "ready"
-            status["cloudinary_url"] = cloudinary_url
-            status["local_video_url"] = local_video_url
-            status["subtitle_url"] = subtitle_vtt_url
-            status["subtitle_vtt_url"] = subtitle_vtt_url
-            status["subtitle_srt_url"] = subtitle_srt_url
-            for key in ("ai_disclosure", "ai_disclosure_label"):
-                if key in meta_info:
-                    status[key] = meta_info[key]
+            job_status[base_filename]["status"] = "ready"
+            job_status[base_filename]["cloudinary_url"] = cloudinary_url
+            job_status[base_filename]["local_video_url"] = local_video_url
+            job_status[base_filename]["subtitle_url"] = subtitle_vtt_url
+            job_status[base_filename]["subtitle_vtt_url"] = subtitle_vtt_url
+            job_status[base_filename]["subtitle_srt_url"] = subtitle_srt_url
 
-            meta = status.setdefault("meta", {})
+            meta = job_status[base_filename].setdefault("meta", {})
             timestamps = meta.setdefault("timestamps", {})
-
             for key, val in meta_info.items():
                 meta[key] = val
-
-            timestamps["completed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-
-            job_status.finish(base_filename)
+            timestamps["completed_at"] = datetime.datetime.now(
+                datetime.timezone.utc
+            ).isoformat()
 
 
 def get_job_status(job_id: str) -> dict[str, Any]:
@@ -248,20 +191,9 @@ def get_job_status(job_id: str) -> dict[str, Any]:
 
 def get_transcript_content(base_dir: str, filename: str) -> dict[str, str]:
     """Read saved transcript content safely."""
-    if not isinstance(filename, str) or not re.fullmatch(r"[\w-]+\.txt", filename):
-        raise ValueError("Invalid transcript filename")
-
-    transcript_dir = os.path.realpath(os.path.join(base_dir, "outputs", "text"))
-    file_path = os.path.realpath(os.path.join(transcript_dir, filename))
-
-    try:
-        if os.path.commonpath([transcript_dir, file_path]) != transcript_dir:
-            raise ValueError("Invalid transcript filename")
-    except ValueError:
-        raise ValueError("Invalid transcript filename") from None
-
-    if os.path.isfile(file_path):
-        with open(file_path, "r", encoding="utf-8") as file:
-            return {"content": file.read()}
-
+    file_path = os.path.join(base_dir, "outputs", "text", filename)
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        return {"content": content}
     return {"error": "Transcript not found"}

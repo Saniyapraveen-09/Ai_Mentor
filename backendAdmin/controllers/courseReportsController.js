@@ -1,8 +1,6 @@
 import { CourseReports } from "../models/CourseReports.js";
 import { User, Notification } from "../models/index.js";
 import { logServerError, sendServerError } from "../utils/apiError.js";
-import { buildPaginationMeta, parseReportQuery } from "../utils/reportQuery.js";
-const COURSE_REPORT_STATUSES = ["pending", "resolved", "rejected"];
 
 CourseReports.belongsTo(User, {
   foreignKey: "userId",
@@ -96,16 +94,7 @@ export const deleteReport = async (req, res) => {
 
 export const getAllCourseReports = async (req, res) => {
   try {
-    const parsed = parseReportQuery(req.query, COURSE_REPORT_STATUSES);
-    if (!parsed.ok) {
-      return res.status(400).json({
-        success: false,
-        message: parsed.message,
-      });
-    }
-
-    const { count, rows } = await CourseReports.findAndCountAll({
-      where: parsed.where,
+    const reports = await CourseReports.findAll({
       include: [
         {
           model: User,
@@ -113,23 +102,11 @@ export const getAllCourseReports = async (req, res) => {
           attributes: ["name"],
         },
       ],
-      order: [
-        ["createdAt", "DESC"],
-        ["id", "DESC"],
-      ],
-      limit: parsed.limit,
-      offset: parsed.offset,
-      distinct: true,
+      order: [["createdAt", "DESC"]],
     });
 
     res.status(200).json({
-      success: true,
-      data: rows,
-      pagination: buildPaginationMeta({
-        page: parsed.page,
-        limit: parsed.limit,
-        total: count,
-      }),
+      data: reports,
     });
   } catch (err) {
     return sendServerError(req, res, err, "courseReportsController.getAllCourseReports");

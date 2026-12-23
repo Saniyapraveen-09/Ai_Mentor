@@ -10,6 +10,7 @@ Verifies Issue #820 requirements:
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import MagicMock
 import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
@@ -38,9 +39,7 @@ def test_audio_probe_path_sanitization(monkeypatch):
     secret_path = "C:\\Users\\SecretUser\\PrivateDir\\lesson_audio.mp3"
 
     def fake_run(*args, **kwargs):
-        raise subprocess.CalledProcessError(
-            1, args[0], output="", stderr=f"Error reading {secret_path}"
-        )
+        raise subprocess.CalledProcessError(1, args[0], output="", stderr=f"Error reading {secret_path}")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -58,9 +57,7 @@ def test_video_probe_path_sanitization(monkeypatch):
     secret_path = "/var/confidential/storage/render_video.mp4"
 
     def fake_run(*args, **kwargs):
-        raise subprocess.CalledProcessError(
-            1, args[0], output="", stderr=f"Error decoding {secret_path}"
-        )
+        raise subprocess.CalledProcessError(1, args[0], output="", stderr=f"Error decoding {secret_path}")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -79,9 +76,7 @@ def test_audio_duration_rejects_negative_or_zero(monkeypatch):
         monkeypatch.setattr(
             subprocess,
             "run",
-            lambda *args, _out=invalid_stdout, **kwargs: subprocess.CompletedProcess(
-                [], 0, stdout=_out, stderr=""
-            ),
+            lambda *args, _out=invalid_stdout, **kwargs: subprocess.CompletedProcess([], 0, stdout=_out, stderr=""),
         )
         with pytest.raises(MediaProbeError, match="Invalid audio duration output"):
             get_audio_duration("test.mp3")
@@ -93,9 +88,7 @@ def test_video_metadata_distinguishes_missing_stream_from_valid_zero(monkeypatch
         monkeypatch.setattr(
             subprocess,
             "run",
-            lambda *args, _out=bad_payload, **kwargs: subprocess.CompletedProcess(
-                [], 0, stdout=_out, stderr=""
-            ),
+            lambda *args, _out=bad_payload, **kwargs: subprocess.CompletedProcess([], 0, stdout=_out, stderr=""),
         )
         with pytest.raises(MediaProbeError, match="No video streams found in probe output"):
             probe_video_metadata("corrupt.mp4")

@@ -11,9 +11,6 @@ import { createNotification } from "./notificationController.js";
 import { Course } from "../models/modelAssociations.js";
 import Payment from "../models/Payment.js";
 import { sequelize } from "../config/db.js";
-import buildLogger from "../utils/logger.js";
-
-const log = buildLogger("USER");
 import {
   AppError,
   BadRequestError,
@@ -23,7 +20,6 @@ import {
   UnauthorizedError,
   forwardError,
 } from "../utils/error.js";
-import { accountExportManager } from "../utils/accountDataExport.js";
 
 // Centralized logic moved to userUtils.js
 
@@ -59,6 +55,7 @@ const changePassword = async (req, res, next) => {
 
     res.json({ message: "Password updated successfully" });
   } catch (error) {
+    console.error("CHANGE PASSWORD ERROR:", error);
     return forwardError(
       next,
       res,
@@ -69,7 +66,6 @@ const changePassword = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -100,6 +96,7 @@ const getUserProfile = async (req, res, next) => {
       purchasedCourses: user.purchasedCourses,
     });
   } catch (error) {
+    console.error("PROFILE ERROR:", error);
     return forwardError(
       next,
       res,
@@ -110,7 +107,6 @@ const getUserProfile = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -224,7 +220,7 @@ const purchaseCourse = async (req, res, next) => {
         metadata: { courseId: normalizedCourseId },
       });
     } catch (notificationError) {
-      log.error({ err: notificationError, requestId: req.id }, "Enrollment notification error");
+      console.error("ENROLLMENT NOTIFICATION ERROR:", notificationError);
     }
 
     return res.status(200).json({
@@ -232,6 +228,7 @@ const purchaseCourse = async (req, res, next) => {
       purchasedCourses,
     });
   } catch (error) {
+    console.error("PURCHASE ERROR:", error);
     return forwardError(
       next,
       res,
@@ -242,7 +239,6 @@ const purchaseCourse = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -308,6 +304,7 @@ const updateCourseProgress = async (req, res, next) => {
       purchasedCourses: user.purchasedCourses,
     });
   } catch (error) {
+    console.error("PROGRESS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -318,7 +315,6 @@ const updateCourseProgress = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -353,20 +349,18 @@ const getWatchedVideos = async (req, res, next) => {
         const safeProgress = Number(
           Math.max(0, Math.min(100, watchHistory.progressPercent || 0)).toFixed(1),
         );
-        const isCompleted = watchHistory.status === "completed" || safeProgress >= 80;
-        const status = isCompleted ? "completed" : watchHistory.status || "in-progress";
         watchedVideos.push({
           lessonId,
           courseId: course.courseId,
           course: course.courseTitle || "Course",
           title: watchHistory.title || "Untitled Lesson",
           thumbnail: watchHistory.thumbnail,
-          progress: safeProgress,
+          progress: Number(safeProgress.toFixed(1)),
           currentTime: watchHistory.currentTime || 0,
           duration: watchHistory.duration || 0,
           formattedDuration: watchHistory.formattedDuration || "0:00",
           lastWatched: watchHistory.lastWatched,
-          status,
+          status: watchHistory.status || "in-progress",
         });
 
         const courseId = String(course.courseId);
@@ -379,7 +373,7 @@ const getWatchedVideos = async (req, res, next) => {
           totalSeconds += watchHistory.currentTime;
         }
 
-        if (isCompleted) {
+        if (watchHistory.status === "completed" || safeProgress >= 80) {
           completedCount++;
         }
       });
@@ -412,6 +406,7 @@ const getWatchedVideos = async (req, res, next) => {
       courses: [...uniqueCourses.values()],
     });
   } catch (error) {
+    console.error("Failed to fetch watched videos:", error);
     return forwardError(
       next,
       res,
@@ -422,7 +417,6 @@ const getWatchedVideos = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -439,6 +433,7 @@ const getUserSettings = async (req, res, next) => {
 
     res.json(user.settings);
   } catch (error) {
+    console.error("Failed to fetch settings:", error);
     return forwardError(
       next,
       res,
@@ -449,7 +444,6 @@ const getUserSettings = async (req, res, next) => {
         [],
         error?.message || "Failed to fetch settings",
       ),
-      error,
     );
   }
 };
@@ -482,6 +476,7 @@ const updateUserSettings = async (req, res, next) => {
       settings: user.settings,
     });
   } catch (error) {
+    console.error("Failed to update settings:", error);
     return forwardError(
       next,
       res,
@@ -492,7 +487,6 @@ const updateUserSettings = async (req, res, next) => {
         [],
         error?.message || "Failed to update settings",
       ),
-      error,
     );
   }
 };
@@ -539,6 +533,7 @@ const removeProfileAvatar = async (req, res, next) => {
       purchasedCourses: user.purchasedCourses,
     });
   } catch (error) {
+    console.error("REMOVE PROFILE AVATAR ERROR:", error);
     return forwardError(
       next,
       res,
@@ -549,7 +544,6 @@ const removeProfileAvatar = async (req, res, next) => {
         [],
         error?.message || "Failed to remove profile photo",
       ),
-      error,
     );
   }
 };
@@ -617,6 +611,7 @@ const updateUserProfile = async (req, res, next) => {
     if (req.file?.path) {
       fs.unlink(req.file.path, () => {});
     }
+    console.error("UPDATE PROFILE ERROR:", error);
     return forwardError(
       next,
       res,
@@ -627,7 +622,6 @@ const updateUserProfile = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -648,6 +642,7 @@ const removePurchasedCourse = async (req, res, next) => {
 
     res.json({ message: "Course removed successfully" });
   } catch (error) {
+    console.error("REMOVE COURSE ERROR:", error);
     return forwardError(
       next,
       res,
@@ -658,7 +653,6 @@ const removePurchasedCourse = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -690,13 +684,14 @@ const deleteAccount = async (req, res, next) => {
       const avatarPublicId = `user_avatars/user_${userId}`;
       await cloudinary.uploader.destroy(avatarPublicId);
     } catch (cloudinaryError) {
-      log.error({ err: cloudinaryError, requestId: req.id }, "Cloudinary avatar deletion error");
+      console.error("Cloudinary avatar deletion error:", cloudinaryError);
     }
 
     res.status(200).json({
       message: "Account Deleted Successfully",
     });
   } catch (error) {
+    console.error("Delete Account Error", error);
     return forwardError(
       next,
       res,
@@ -707,7 +702,6 @@ const deleteAccount = async (req, res, next) => {
         [],
         error?.message || "Failed to delete account",
       ),
-      error,
     );
   }
 };
@@ -806,6 +800,7 @@ const completeProfile = async (req, res, next) => {
       purchasedCourses: user.purchasedCourses,
     });
   } catch (error) {
+    console.error("COMPLETE PROFILE ERROR:", error);
     return forwardError(
       next,
       res,
@@ -816,86 +811,7 @@ const completeProfile = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
-  }
-};
-
-// Request an authenticated account data export job
-const requestDataExport = async (req, res, next) => {
-  try {
-    if (!req.user?.id) {
-      return forwardError(next, res, new UnauthorizedError("Not authorized"));
-    }
-
-    const job = await accountExportManager.requestExport(req.user.id);
-    return res.status(202).json({
-      success: true,
-      message: "Account data export started",
-      job,
-    });
-  } catch (error) {
-    return forwardError(next, res, error);
-  }
-};
-
-// Get the authenticated user's latest account data export job
-const getLatestDataExport = async (req, res, next) => {
-  try {
-    if (!req.user?.id) {
-      return forwardError(next, res, new UnauthorizedError("Not authorized"));
-    }
-
-    const job = await accountExportManager.getLatestUserJob(req.user.id);
-    return res.status(200).json({
-      success: true,
-      job,
-    });
-  } catch (error) {
-    return forwardError(next, res, error);
-  }
-};
-
-// Poll status/progress of a specific export job owned by the authenticated user
-const getDataExportStatus = async (req, res, next) => {
-  try {
-    if (!req.user?.id) {
-      return forwardError(next, res, new UnauthorizedError("Not authorized"));
-    }
-
-    const job = await accountExportManager.getJobStatus(req.params.jobId, req.user.id);
-    return res.status(200).json({
-      success: true,
-      job,
-    });
-  } catch (error) {
-    return forwardError(next, res, error);
-  }
-};
-
-// Download a non-expired export archive using auth + short-lived signed token
-const downloadDataExport = async (req, res, next) => {
-  try {
-    if (!req.user?.id) {
-      return forwardError(next, res, new UnauthorizedError("Not authorized"));
-    }
-
-    const token = typeof req.query?.token === "string" ? req.query.token : "";
-    const fileInfo = await accountExportManager.getDownloadFile(
-      req.params.jobId,
-      req.user.id,
-      token,
-    );
-    const payload = await fs.promises.readFile(fileInfo.filePath);
-
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${fileInfo.fileName}"`);
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-
-    return res.status(200).send(payload);
-  } catch (error) {
-    return forwardError(next, res, error);
   }
 };
 
@@ -913,8 +829,4 @@ export {
   deleteAccount,
   changePassword,
   completeProfile,
-  requestDataExport,
-  getLatestDataExport,
-  getDataExportStatus,
-  downloadDataExport,
 };

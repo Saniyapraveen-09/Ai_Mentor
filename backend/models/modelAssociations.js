@@ -8,7 +8,6 @@ import AIVideo from "./AIVideo.js";
 import CalendarTask from "./CalendarTask.js";
 import CourseFeedback from "./CourseFeedback.js";
 import FlashcardDeck from "./FlashcardDeck.js";
-import CourseWishlist from "./CourseWishlist.js";
 
 /* ======================
    COURSE → MODULE
@@ -137,23 +136,13 @@ CourseFeedback.belongsTo(User, {
   foreignKey: "userId",
 });
 
-/* ======================
-   USER → FLASHCARD DECK
-====================== */
-
 User.hasMany(FlashcardDeck, {
   foreignKey: "userId",
   as: "flashcardDecks",
   onDelete: "CASCADE",
 });
 
-FlashcardDeck.belongsTo(User, {
-  foreignKey: "userId",
-});
-
-/* ======================
-   COURSE → FLASHCARD DECK
-====================== */
+FlashcardDeck.belongsTo(User, { foreignKey: "userId" });
 
 Course.hasMany(FlashcardDeck, {
   foreignKey: "courseId",
@@ -161,13 +150,7 @@ Course.hasMany(FlashcardDeck, {
   onDelete: "CASCADE",
 });
 
-FlashcardDeck.belongsTo(Course, {
-  foreignKey: "courseId",
-});
-
-/* ======================
-   LESSON → FLASHCARD DECK
-====================== */
+FlashcardDeck.belongsTo(Course, { foreignKey: "courseId" });
 
 Lesson.hasMany(FlashcardDeck, {
   foreignKey: "lessonId",
@@ -175,37 +158,7 @@ Lesson.hasMany(FlashcardDeck, {
   onDelete: "CASCADE",
 });
 
-FlashcardDeck.belongsTo(Lesson, {
-  foreignKey: "lessonId",
-});
-
-/* ======================
-   USER → COURSE WISHLIST
-====================== */
-
-User.hasMany(CourseWishlist, {
-  foreignKey: "userId",
-  as: "courseWishlists",
-  onDelete: "CASCADE",
-});
-
-CourseWishlist.belongsTo(User, {
-  foreignKey: "userId",
-});
-
-/* ======================
-   COURSE → COURSE WISHLIST
-====================== */
-
-Course.hasMany(CourseWishlist, {
-  foreignKey: "courseId",
-  as: "wishlistedBy",
-  onDelete: "CASCADE",
-});
-
-CourseWishlist.belongsTo(Course, {
-  foreignKey: "courseId",
-});
+FlashcardDeck.belongsTo(Lesson, { foreignKey: "lessonId" });
 
 export {
   Course,
@@ -218,5 +171,4 @@ export {
   CalendarTask,
   CourseFeedback,
   FlashcardDeck,
-  CourseWishlist,
 };

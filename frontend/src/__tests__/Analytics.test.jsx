@@ -6,6 +6,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import Analytics from "../pages/Analytics";
 import DateRangeSelector from "../components/DateRangeSelector";
+import { ok } from "node:assert";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const analyticsSource = readFileSync(resolve(here, "../pages/Analytics.jsx"), "utf8");
@@ -71,9 +72,6 @@ vi.mock("react-i18next", () => ({
 describe("Analytics study hours bug fix (Issue #404)", () => {
   beforeEach(() => {
     localStorage.clear();
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
     vi.stubGlobal(
       "fetch",
       vi.fn((url) => {
@@ -89,8 +87,8 @@ describe("Analytics study hours bug fix (Issue #404)", () => {
             json: () =>
               Promise.resolve({
                 studySessions: [
-                  { date: today.toISOString(), hours: 4 },
-                  { date: yesterday.toISOString(), hours: 6.5 },
+                  { date: "2026-10-25T10:00:00.000Z", hours: 4 },
+                  { date: "2026-10-26T10:00:00.000Z", hours: 6.5 },
                 ],
               }),
           });
@@ -137,10 +135,8 @@ describe("Analytics study hours bug fix (Issue #404)", () => {
     });
 
     it("shows study time change compared with the previous period", async () => {
-      const today = new Date();
-      const currentDate = today.toISOString();
-      const previousDate = new Date(today);
-      previousDate.setDate(previousDate.getDate() - 31);
+      const currentDate = "2026-10-25T10:00:00.000Z";
+      const previousDate = "2026-10-13T00:00:00.000Z";
 
       vi.stubGlobal(
         "fetch",
@@ -159,7 +155,7 @@ describe("Analytics study hours bug fix (Issue #404)", () => {
                 Promise.resolve({
                   studySessions: [
                     { date: currentDate, hours: 10 },
-                    { date: previousDate.toISOString(), hours: 4 },
+                    { date: previousDate, hours: 4 },
                   ],
                 }),
             });
@@ -194,10 +190,6 @@ describe("Analytics study hours bug fix (Issue #404)", () => {
       expect(comparison.textContent).toContain("hrs");
     });
     it("supports legacy sessions with duration property", async () => {
-      const today = new Date();
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-
       vi.stubGlobal(
         "fetch",
         vi.fn((url) => {
@@ -213,8 +205,8 @@ describe("Analytics study hours bug fix (Issue #404)", () => {
               json: () =>
                 Promise.resolve({
                   studySessions: [
-                    { date: today.toISOString(), duration: 7 },
-                    { date: yesterday.toISOString(), duration: 3 },
+                    { date: "2026-10-20T10:00:00.000Z", duration: 7 },
+                    { date: "2026-10-21T10:00:00.000Z", duration: 3 },
                   ],
                 }),
             });

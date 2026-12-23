@@ -7,7 +7,6 @@ import { createNotification } from "./notificationController.js";
 import AdminNotification from "../models/AdminNotification.js";
 import { sequelize } from "../config/db.js";
 import { sendServerError } from "../utils/apiError.js";
-
 import {
   AppError,
   ConflictError,
@@ -73,6 +72,7 @@ const getCourseCommunityStats = async (req, res, next) => {
 
     res.json(Object.values(courseMap));
   } catch (error) {
+    console.error("GET COURSE COMMUNITY STATS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -83,7 +83,6 @@ const getCourseCommunityStats = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -143,6 +142,7 @@ const getCourseDiscussions = async (req, res, next) => {
     res.set("X-Pages", Math.ceil(count / sanitizedLimit));
     res.json(posts);
   } catch (error) {
+    console.error("GET COURSE DISCUSSIONS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -153,7 +153,6 @@ const getCourseDiscussions = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -202,6 +201,7 @@ const getGlobalDiscussions = async (req, res, next) => {
     res.set("X-Pages", Math.ceil(count / sanitizedLimit));
     res.json(posts);
   } catch (error) {
+    console.error("GET GLOBAL DISCUSSIONS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -212,7 +212,6 @@ const getGlobalDiscussions = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -280,6 +279,7 @@ const createCommunityPost = async (req, res, next) => {
 
     res.status(201).json(populated);
   } catch (error) {
+    console.error("CREATE COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -290,7 +290,6 @@ const createCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -348,6 +347,7 @@ const editCommunityPost = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("EDIT COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -358,7 +358,6 @@ const editCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -410,6 +409,7 @@ const deleteCommunityPost = async (req, res, next) => {
     });
     res.json({ message: "Post deleted successfully" });
   } catch (error) {
+    console.error("DELETE COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -420,7 +420,6 @@ const deleteCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -469,6 +468,7 @@ const likeCommunityPost = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("LIKE COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -479,7 +479,6 @@ const likeCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -528,6 +527,7 @@ const dislikeCommunityPost = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("DISLIKE COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -538,7 +538,6 @@ const dislikeCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -614,6 +613,7 @@ const replyCommunityPost = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("REPLY COMMUNITY POST ERROR:", error);
     return forwardError(
       next,
       res,
@@ -624,7 +624,6 @@ const replyCommunityPost = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -687,6 +686,7 @@ const getAllCoursePosts = async (req, res, next) => {
     res.set("X-Pages", Math.ceil(count / sanitizedLimit));
     res.json(posts);
   } catch (error) {
+    console.error("GET ALL COURSE POSTS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -697,7 +697,6 @@ const getAllCoursePosts = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -798,6 +797,7 @@ const reportContent = async (req, res, next) => {
 
     res.status(201).json({ message: "Report submitted successfully", report });
   } catch (error) {
+    console.error("REPORT CONTENT ERROR:", error);
     return forwardError(
       next,
       res,
@@ -808,7 +808,6 @@ const reportContent = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -834,6 +833,7 @@ const getReports = async (_req, res, next) => {
 
     res.json(reports);
   } catch (error) {
+    console.error("GET REPORTS ERROR:", error);
     return forwardError(
       next,
       res,
@@ -844,7 +844,6 @@ const getReports = async (_req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -852,7 +851,7 @@ const getReports = async (_req, res, next) => {
 // @desc    Moderate a report (hide, delete, or dismiss)
 // @route   PUT /api/community/reports/:reportId
 // @access  Private/Admin
-const moderateReport = async (req, res, _next) => {
+const moderateReport = async (req, res, next) => {
   try {
     const { action } = req.body;
 
@@ -1037,6 +1036,7 @@ const editReply = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("EDIT REPLY ERROR:", error);
     return forwardError(
       next,
       res,
@@ -1047,7 +1047,6 @@ const editReply = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -1099,6 +1098,7 @@ const deleteReply = async (req, res, next) => {
 
     res.json(updated);
   } catch (error) {
+    console.error("DELETE REPLY ERROR:", error);
     return forwardError(
       next,
       res,
@@ -1109,7 +1109,6 @@ const deleteReply = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };
@@ -1161,6 +1160,7 @@ const unhideContent = async (req, res, next) => {
       post: updated,
     });
   } catch (error) {
+    console.error("UNHIDE CONTENT ERROR:", error);
     return forwardError(
       next,
       res,
@@ -1171,7 +1171,6 @@ const unhideContent = async (req, res, next) => {
         [],
         error?.message || "Server error",
       ),
-      error,
     );
   }
 };

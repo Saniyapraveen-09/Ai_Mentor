@@ -24,12 +24,7 @@ const Admin = sequelize.define(
       allowNull: false,
     },
     role: {
-      type: DataTypes.ENUM("superadmin", "superAdmin", "admin"),
-      // Keep the role spelling expected by this API, including for legacy rows.
-      get() {
-        const role = this.getDataValue("role");
-        return role === "superAdmin" ? "superadmin" : role;
-      },
+      type: DataTypes.ENUM("superadmin", "admin"),
       defaultValue: "admin",
     },
     status: {

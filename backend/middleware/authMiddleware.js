@@ -1,8 +1,5 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
-import buildLogger from "../utils/logger.js";
-
-const log = buildLogger("AUTH");
 
 class AuthError extends Error {
   constructor(status, message, classification, code) {
@@ -15,15 +12,15 @@ class AuthError extends Error {
   }
 }
 
-const logAuthFailure = (scope, classification) => {
+const logAuthFailure = (scope, classification, error = null) => {
   // Avoid logging tokens, credentials, or raw internal error messages.
-  log.warn(
-    {
+  console.error(
+    JSON.stringify({
       event: "auth_failure",
       scope,
       classification,
-    },
-    "Auth failure",
+      ...(error && process.env.NODE_ENV !== "production" ? { internalMessage: error.message } : {}),
+    }),
   );
 };
 
@@ -100,39 +97,7 @@ const authenticate = async (authHeader) => {
     }
   }
 
-  if (decoded.sid) {
-    const sessions = Array.isArray(user.sessions) ? user.sessions : [];
-    const activeSession = sessions.find(
-      (session) => session && session.id === decoded.sid && !session.revokedAt,
-    );
-
-    if (!activeSession) {
-      throw new AuthError(
-        401,
-        "Session has been revoked, please log in again",
-        "session_revoked",
-        "UNAUTHORIZED",
-      );
-    }
-
-    const now = Date.now();
-    const lastActiveMs = activeSession.lastActiveAt
-      ? new Date(activeSession.lastActiveAt).getTime()
-      : 0;
-
-    if (
-      typeof user.save === "function" &&
-      (!lastActiveMs || Number.isNaN(lastActiveMs) || now - lastActiveMs > 5 * 60 * 1000)
-    ) {
-      const nowIso = new Date(now).toISOString();
-      user.sessions = sessions.map((session) =>
-        session && session.id === decoded.sid ? { ...session, lastActiveAt: nowIso } : session,
-      );
-      await user.save({ fields: ["sessions"] });
-    }
-  }
-
-  return { user, sessionId: decoded.sid || null };
+  return user;
 };
 
 const respondWithAuthError = (res, error, scope) => {
@@ -141,7 +106,7 @@ const respondWithAuthError = (res, error, scope) => {
     return sendError(res, error.status, error.code, error.message);
   }
 
-  logAuthFailure(scope, "auth_internal_error");
+  logAuthFailure(scope, "auth_internal_error", error);
   return sendError(res, 500, "INTERNAL_SERVER_ERROR", "Internal Server Error");
 };
 
@@ -149,14 +114,11 @@ const protect = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    logAuthFailure("protect", "token_missing");
     return sendError(res, 401, "UNAUTHORIZED", "Not authorized, no token");
   }
 
   try {
-    const { user, sessionId } = await authenticate(authHeader);
-    req.user = user;
-    req.sessionId = sessionId;
+    req.user = await authenticate(authHeader);
     return next();
   } catch (error) {
     return respondWithAuthError(res, error, "protect");
@@ -171,25 +133,22 @@ const optionalProtect = async (req, res, next) => {
   }
 
   if (!authHeader.startsWith("Bearer ")) {
-    logAuthFailure("optionalProtect", "token_invalid");
     return sendError(res, 401, "UNAUTHORIZED", "Not authorized, token failed");
   }
 
   try {
-    const { user, sessionId } = await authenticate(authHeader);
-    req.user = user;
-    req.sessionId = sessionId;
+    req.user = await authenticate(authHeader);
     return next();
   } catch (error) {
     return respondWithAuthError(res, error, "optionalProtect");
   }
 };
+
 const admin = (req, res, next) => {
   if (req.user && req.user.role === "admin") {
     return next();
   }
 
-  logAuthFailure("admin", "access_denied");
   return sendError(res, 403, "FORBIDDEN", "Not authorized, admin access required");
 };
 

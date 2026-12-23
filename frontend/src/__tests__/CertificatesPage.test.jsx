@@ -16,12 +16,8 @@ vi.mock("../components/common/LoadingSpinner", () => ({
   default: () => <div>Loading...</div>,
 }));
 
-const { mockUser } = vi.hoisted(() => ({
-  mockUser: { id: 1, name: "Alex" },
-}));
-
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ user: mockUser }),
+  useAuth: () => ({ user: { id: 1, name: "Alex" } }),
 }));
 
 vi.mock("react-i18next", () => ({

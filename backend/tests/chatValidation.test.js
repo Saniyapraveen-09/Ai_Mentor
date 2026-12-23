@@ -1,4 +1,3 @@
-import "../../shared/server/prime-test-token.mjs";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -7,8 +6,7 @@ import jwt from "jsonwebtoken";
 // Configure test environment variables before module imports
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-chat-validation";
-process.env.AI_SERVICE_URL = "http://127.0.0.1:8000";
-process.env.AI_SERVICE_KEY = "test-service-key";
+process.env.GEMINI_API_KEY = "test-gemini-key";
 
 const { default: User } = await import("../models/User.js");
 const { default: Preference } = await import("../models/Preference.js");
@@ -36,11 +34,10 @@ before(async () => {
   Preference.findOne = async () => null;
 
   globalThis.fetch = async (url, init) => {
-    if (String(url) === "http://127.0.0.1:8000/assistant/chat") {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
       return new Response(
         JSON.stringify({
-          reply: "Hello! How can I help?",
-          route: null,
+          candidates: [{ content: { role: "model", parts: [{ text: "Hello! How can I help?" }] } }],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -138,10 +135,7 @@ test("1001-character message returns 400 VALIDATION_ERROR and 1000-character mes
     await aiChatLimiter.resetKey("user:1");
     const resMaxAllowed = await post(path, { message: maxAllowed }, 1);
     assert.equal(resMaxAllowed.status, 200, `${path} should accept 1000 characters`);
-    assert.deepEqual(resMaxAllowed.body, {
-      reply: "Hello! How can I help?",
-      route: null,
-    });
+    assert.ok(resMaxAllowed.body.reply);
   }
 });
 

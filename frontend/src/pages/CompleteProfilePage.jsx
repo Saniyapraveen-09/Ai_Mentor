@@ -1,6 +1,5 @@
 import { apiFetch as fetch } from "../lib/api";
-import { Helmet } from "react-helmet-async";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AuthLayout from "../components/auth/AuthLayout";
@@ -8,44 +7,21 @@ import LoadingSpinner from "../components/common/LoadingSpinner";
 import { Eye, EyeOff, Check, X, Camera, User as UserIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../lib/errorHandling.js";
-import Preferences from "../components/Preferences";
 
 /* ─── Reusable form input (consistent with Login/Signup) ─── */
-const FormInput = ({
-  id,
-  label,
-  type,
-  placeholder,
-  value,
-  onChange,
-  autoComplete,
-  error,
-  required = true,
-}) => (
+const FormInput = ({ label, type, placeholder, value, onChange, required = true }) => (
   <div className="mb-3">
-    <label
-      htmlFor={id}
-      className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5"
-    >
+    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
       {label}
     </label>
     <input
       type={type}
-      id={id}
-      autoComplete={autoComplete}
-      aria-invalid={Boolean(error)}
-      aria-describedby={error ? `${id}-error` : undefined}
       className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00BEA5] focus:border-transparent transition-all dark:bg-[#0f172a] dark:border-gray-700 dark:text-white dark:placeholder-gray-500"
       placeholder={placeholder}
       value={value}
       onChange={onChange}
       required={required}
     />
-    {error && (
-      <p id={`${id}-error`} role="alert" className="text-[10px] text-red-500 -mt-2 mb-2">
-        {error}
-      </p>
-    )}
   </div>
 );
 
@@ -59,70 +35,14 @@ const ValidationItem = ({ label, met }) => (
 
 const CompleteProfilePage = () => {
   const { user, updateUser } = useAuth();
-  return (
-    <>
-      <Helmet>
-        <title>Complete Your Profile | UptoSkills</title>
-      </Helmet>
-      <ProfileSteps key={user?.id ?? "new"} user={user} updateUser={updateUser} />
-    </>
-  );
-};
-
-function loadProgress(key) {
-  if (!key) return {};
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    return saved && typeof saved === "object" ? saved : {};
-  } catch {
-    return {};
-  }
-}
-
-const ProfileSteps = ({ user, updateUser }) => {
   const navigate = useNavigate();
-  const key = user?.id == null ? null : `student-onboarding:${user.id}`;
-  const [saved] = useState(() => loadProgress(key));
-  const [onboardingStep, setOnboardingStep] = useState(() => {
-    if (!user?.isProfileComplete) return 0;
-    return [1, 2, 3, 4].includes(saved.step) ? saved.step : 1;
-  });
-  const [learningInterests, setLearningInterests] = useState(() =>
-    Array.isArray(saved.interests)
-      ? saved.interests.filter((item) => typeof item === "string")
-      : [],
-  );
-  const [studyGoal, setStudyGoal] = useState(() =>
-    typeof saved.goal === "string" ? saved.goal : "",
-  );
 
-  const persist = useCallback(
-    (complete) => {
-      if (!key) return;
-      try {
-        localStorage.setItem(
-          key,
-          JSON.stringify({
-            step: onboardingStep,
-            interests: learningInterests,
-            goal: studyGoal,
-            complete,
-          }),
-        );
-      } catch {
-        // Continue in memory when browser storage is unavailable.
-      }
-    },
-    [key, onboardingStep, learningInterests, studyGoal],
-  );
-
+  // Graceful redirect: If profile is already complete, don't show the form
   useEffect(() => {
-    if (user?.isProfileComplete && saved.complete === true) {
+    if (user?.isProfileComplete) {
       navigate("/dashboard", { replace: true });
-      return;
     }
-    if (onboardingStep > 0) persist(false);
-  }, [persist, onboardingStep, saved.complete, user?.isProfileComplete, navigate]);
+  }, [user, navigate]);
 
   const isGoogleUser = user?.isGoogleUser || !!user?.googleId;
 
@@ -297,163 +217,13 @@ const ProfileSteps = ({ user, updateUser }) => {
       });
 
       toast.success("Profile completed successfully! 🎉");
-      setOnboardingStep(1);
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       toast.error(getErrorMessage(error, "Something went wrong"));
     } finally {
       setLoading(false);
     }
   };
-
-  if (onboardingStep === 1) {
-    return (
-      <AuthLayout title="Learning Preferences" subtitle="Tell us how you prefer to learn.">
-        <Preferences mode="embedded" onSuccess={() => setOnboardingStep(2)} />
-      </AuthLayout>
-    );
-  }
-
-  if (onboardingStep === 2) {
-    const interests = [
-      "Java",
-      "Python",
-      "AI/ML",
-      "Web Development",
-      "Data Structures & Algorithms",
-    ];
-    return (
-      <AuthLayout title="Choose Your Interests" subtitle="Select the topics you want to learn.">
-        <div className="space-y-4">
-          {interests.map((interest) => (
-            <label
-              key={interest}
-              className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={learningInterests.includes(interest)}
-                onChange={(e) => {
-                  setLearningInterests((previous) =>
-                    e.target.checked
-                      ? [...previous, interest]
-                      : previous.filter((item) => item !== interest),
-                  );
-                }}
-              />
-              <span>{interest}</span>
-            </label>
-          ))}
-
-          <button
-            type="button"
-            disabled={learningInterests.length === 0}
-            onClick={() => setOnboardingStep(3)}
-            className="w-full rounded-lg bg-blue-600 p-3 text-white disabled:opacity-50"
-          >
-            Continue
-          </button>
-        </div>
-      </AuthLayout>
-    );
-  }
-
-  if (onboardingStep === 3) {
-    const goals = [
-      "Learn programming from basics",
-      "Prepare for coding interviews",
-      "Build real-world projects",
-      "Improve DSA skills",
-      "Prepare for placements",
-    ];
-
-    return (
-      <AuthLayout title="Set Your Study Goal" subtitle="What do you want to achieve?">
-        <div className="space-y-3">
-          {goals.map((goal) => (
-            <label
-              key={goal}
-              className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer"
-            >
-              <input
-                type="radio"
-                name="studyGoal"
-                value={goal}
-                checked={studyGoal === goal}
-                onChange={(e) => setStudyGoal(e.target.value)}
-              />
-              <span>{goal}</span>
-            </label>
-          ))}
-
-          <button
-            type="button"
-            onClick={() => setOnboardingStep(2)}
-            className="w-full rounded-lg border p-3"
-          >
-            Back
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOnboardingStep(4)}
-            disabled={!studyGoal}
-            className="w-full rounded-lg bg-blue-600 p-3 text-white disabled:opacity-50"
-          >
-            Continue
-          </button>
-        </div>
-      </AuthLayout>
-    );
-  }
-
-  if (onboardingStep === 4) {
-    const finishOnboarding = () => {
-      persist(true);
-      toast.success("Onboarding completed successfully!");
-      navigate("/dashboard", { replace: true });
-    };
-
-    return (
-      <AuthLayout title="Welcome to AI Mentor!" subtitle="Here is a quick guide to get started.">
-        <div className="space-y-4">
-          <div className="rounded-lg border p-4">
-            <h3 className="font-semibold">1. Explore Dashboard</h3>
-            <p className="text-sm text-gray-500">
-              View your learning progress and important updates.
-            </p>
-          </div>
-
-          <div className="rounded-lg border p-4">
-            <h3 className="font-semibold">2. Start Learning</h3>
-            <p className="text-sm text-gray-500">
-              Explore courses and learn topics based on your interests.
-            </p>
-          </div>
-
-          <div className="rounded-lg border p-4">
-            <h3 className="font-semibold">3. Track Your Progress</h3>
-            <p className="text-sm text-gray-500">Monitor your learning activity and study goals.</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setOnboardingStep(3)}
-            className="w-full rounded-lg border p-3"
-          >
-            Back
-          </button>
-
-          <button
-            type="button"
-            onClick={finishOnboarding}
-            className="w-full rounded-lg bg-blue-600 p-3 text-white"
-          >
-            Go to Dashboard
-          </button>
-        </div>
-      </AuthLayout>
-    );
-  }
 
   return (
     <AuthLayout
@@ -464,14 +234,11 @@ const ProfileSteps = ({ user, updateUser }) => {
           : "Add a few more details to personalize your experience."
       }
     >
-      <form noValidate onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3">
         {/* ─── Dynamic Field: Profile Picture ─── */}
         {showAvatarField && (
           <div className="flex flex-col items-center mb-2">
-            <label
-              htmlFor="avatar-upload"
-              className="relative cursor-pointer group focus-within:ring-2"
-            >
+            <label htmlFor="avatar-upload" className="relative cursor-pointer group">
               <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center bg-gray-100 dark:bg-slate-800 transition-all group-hover:border-[#00BEA5] group-hover:shadow-lg group-hover:shadow-teal-500/20">
                 {avatarPreview ? (
                   <img
@@ -479,6 +246,7 @@ const ProfileSteps = ({ user, updateUser }) => {
                     alt="Avatar preview"
                     className="w-full h-full object-cover"
                     onError={(e) => {
+                      // Only use DiceBear fallback for Google users
                       if (isGoogleUser || user?.googleId || user?.isGoogleUser) {
                         const seed = encodeURIComponent(
                           `${firstName || user?.firstName || ""} ${lastName || user?.lastName || ""}`.trim() ||
@@ -487,6 +255,7 @@ const ProfileSteps = ({ user, updateUser }) => {
                         );
                         e.target.src = `https://api.dicebear.com/8.x/initials/svg?seed=${seed}`;
                       } else {
+                        // For email users, clear the broken preview so the generic icon shows
                         setAvatarPreview(null);
                       }
                     }}
@@ -495,23 +264,11 @@ const ProfileSteps = ({ user, updateUser }) => {
                   <UserIcon className="w-8 h-8 text-gray-400 dark:text-gray-500" />
                 )}
               </div>
-
               {/* Camera overlay */}
               <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-gradient-to-r from-[#2186df] to-[#02ffbb] flex items-center justify-center shadow-md border-2 border-white dark:border-[#0f172a] group-hover:scale-110 transition-transform">
                 <Camera className="w-3.5 h-3.5 text-white" />
               </div>
-              <input
-                id="avatar-upload"
-                aria-label="Upload profile photo"
-                aria-invalid={Boolean(errors.avatar)}
-                aria-describedby={errors.avatar ? "avatar-error" : undefined}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={handleAvatarChange}
-                className="sr-only"
-              />
             </label>
-
             <input
               id="avatar-upload"
               type="file"
@@ -519,15 +276,10 @@ const ProfileSteps = ({ user, updateUser }) => {
               onChange={handleAvatarChange}
               className="hidden"
             />
-
             <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1.5">
               Click to upload photo
             </p>
-            {errors.avatar && (
-              <p role="alert" id="avatar-error" className="text-[10px] text-red-500 mt-0.5">
-                {errors.avatar}
-              </p>
-            )}
+            {errors.avatar && <p className="text-[10px] text-red-500 mt-0.5">{errors.avatar}</p>}
           </div>
         )}
 
@@ -537,7 +289,6 @@ const ProfileSteps = ({ user, updateUser }) => {
             <div>
               <FormInput
                 label="First Name"
-                id="complete-first-name"
                 type="text"
                 placeholder="John"
                 value={firstName}
@@ -545,14 +296,14 @@ const ProfileSteps = ({ user, updateUser }) => {
                   setFirstName(e.target.value);
                   setErrors((prev) => ({ ...prev, firstName: null }));
                 }}
-                autoComplete="given-name"
-                error={errors.firstName}
               />
+              {errors.firstName && (
+                <p className="text-[10px] text-red-500 -mt-2 mb-2">{errors.firstName}</p>
+              )}
             </div>
             <div>
               <FormInput
                 label="Last Name"
-                id="complete-last-name"
                 type="text"
                 placeholder="Doe"
                 value={lastName}
@@ -560,9 +311,10 @@ const ProfileSteps = ({ user, updateUser }) => {
                   setLastName(e.target.value);
                   setErrors((prev) => ({ ...prev, lastName: null }));
                 }}
-                autoComplete="family-name"
-                error={errors.lastName}
               />
+              {errors.lastName && (
+                <p className="text-[10px] text-red-500 -mt-2 mb-2">{errors.lastName}</p>
+              )}
             </div>
           </div>
         )}
@@ -570,21 +322,12 @@ const ProfileSteps = ({ user, updateUser }) => {
         {/* ─── Dynamic Field: Password ─── */}
         {showPasswordField && (
           <div className="mb-3 relative">
-            <label
-              htmlFor="complete-password"
-              className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5"
-            >
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
               Create a Password
             </label>
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
-                id="complete-password"
-                autoComplete="new-password"
-                aria-invalid={Boolean(errors.password) || (password.length > 0 && !isPasswordValid)}
-                aria-describedby={
-                  errors.password ? "complete-password-error" : "complete-password-hint"
-                }
                 className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00BEA5] focus:border-transparent transition-all dark:bg-[#0f172a] dark:border-gray-700 dark:text-white dark:placeholder-gray-500"
                 placeholder="••••••••••"
                 value={password}
@@ -597,8 +340,6 @@ const ProfileSteps = ({ user, updateUser }) => {
               />
               <button
                 type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
                 onClick={() => setShowPassword((prev) => !prev)}
                 className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
               >
@@ -607,38 +348,24 @@ const ProfileSteps = ({ user, updateUser }) => {
             </div>
 
             {/* Password checklist */}
-            <div id="complete-password-hint" className="mt-2 grid grid-cols-2 gap-1">
+            <div className="mt-2 grid grid-cols-2 gap-1">
               <ValidationItem label="8+ Characters" met={passwordRequirements.length} />
               <ValidationItem label="Uppercase" met={passwordRequirements.capital} />
               <ValidationItem label="Lowercase" met={passwordRequirements.lower} />
               <ValidationItem label="Number" met={passwordRequirements.number} />
               <ValidationItem label="Symbol" met={passwordRequirements.symbol} />
             </div>
-            {errors.password && (
-              <p
-                id="complete-password-error"
-                role="alert"
-                className="text-[10px] text-red-500 mt-1"
-              >
-                {errors.password}
-              </p>
-            )}
+            {errors.password && <p className="text-[10px] text-red-500 mt-1">{errors.password}</p>}
           </div>
         )}
 
         {/* ─── Dynamic Field: Bio ─── */}
         {showBioField && (
           <div className="mb-3">
-            <label
-              htmlFor="complete-bio"
-              className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5"
-            >
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
               Tell us about yourself
             </label>
             <textarea
-              aria-invalid={Boolean(errors.bio)}
-              aria-describedby={errors.bio ? "complete-bio-error" : undefined}
-              id="complete-bio"
               className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00BEA5] focus:border-transparent transition-all resize-none dark:bg-[#0f172a] dark:border-gray-700 dark:text-white dark:placeholder-gray-500"
               placeholder="I'm a student passionate about AI and machine learning..."
               rows={3}
@@ -651,13 +378,7 @@ const ProfileSteps = ({ user, updateUser }) => {
               required
             />
             <div className="flex justify-between mt-0.5">
-              {errors.bio ? (
-                <p id="complete-bio-error" role="alert" className="text-[10px] text-red-500">
-                  {errors.bio}
-                </p>
-              ) : (
-                <span />
-              )}
+              {errors.bio ? <p className="text-[10px] text-red-500">{errors.bio}</p> : <span />}
               <span className="text-[10px] text-gray-400">{bio.length}/500</span>
             </div>
           </div>

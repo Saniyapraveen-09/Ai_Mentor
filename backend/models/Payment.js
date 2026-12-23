@@ -81,12 +81,9 @@ Payment.init(
 
     // The UUID generated on the client — prevents duplicate charges
     idempotencyKey: {
-      type: DataTypes.STRING(255),
+      type: DataTypes.STRING,
       allowNull: false,
-    },
-    requestHash: {
-      type: DataTypes.STRING(64),
-      allowNull: false,
+      unique: true,
     },
 
     // Payment gateway: "stripe" | "razorpay"
@@ -94,10 +91,6 @@ Payment.init(
       type: DataTypes.ENUM("stripe", "razorpay"),
       defaultValue: "stripe",
       allowNull: false,
-    },
-    stripeIdempotencyKey: {
-      type: DataTypes.STRING(255),
-      allowNull: true,
     },
 
     // Stripe fields
@@ -136,11 +129,7 @@ Payment.init(
     timestamps: true, // adds createdAt and updatedAt automatically
     indexes: [
       { fields: ["userId"] },
-      {
-        fields: ["userId", "gateway", "idempotencyKey"],
-        unique: true,
-        name: "payments_user_gateway_idempotency_unique",
-      },
+      { fields: ["idempotencyKey"], unique: true },
       { fields: ["stripeSessionId"] },
       {
         name: "payments_success_user_course_unique",

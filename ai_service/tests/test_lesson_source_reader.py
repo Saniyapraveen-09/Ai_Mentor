@@ -17,7 +17,11 @@ def test_renders_introduction_and_key_concepts():
         ],
     )
 
-    assert result == ("Introduction\n\nPython\nA programming language")
+    assert result == (
+        "Introduction\n\n"
+        "Python\n"
+        "A programming language"
+    )
 
 
 def test_ignores_malformed_key_concepts():
@@ -68,8 +72,6 @@ def test_different_content_produces_different_hashes():
     second_hash = calculate_content_hash("Java")
 
     assert first_hash != second_hash
-
-
 def test_build_source_documents_counts_skipped_lessons():
     from backend.services.lesson_source_reader import build_source_documents
 
@@ -99,8 +101,6 @@ def test_build_source_documents_counts_skipped_lessons():
     assert len(documents) == 1
     assert skipped_count == 1
     assert documents[0].lesson_id == 3
-
-
 def test_build_source_document_handles_malformed_content():
     from backend.services.lesson_source_reader import build_source_document
 

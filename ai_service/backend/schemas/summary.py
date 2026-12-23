@@ -30,22 +30,7 @@ class SummaryResponse(BaseModel):
     @field_validator("key_concepts")
     @classmethod
     def concepts_not_blank(cls, value: list[str]) -> list[str]:
-        cleaned: list[str] = []
-        seen: set[str] = set()
-
-        for item in value:
-            concept = item.strip()
-            if not concept:
-                continue
-
-            normalized = concept.casefold()
-            if normalized in seen:
-                continue
-
-            seen.add(normalized)
-            cleaned.append(concept)
-
+        cleaned = [item.strip() for item in value if item and item.strip()]
         if not cleaned:
             raise ValueError("key_concepts must contain at least one item")
-
         return cleaned

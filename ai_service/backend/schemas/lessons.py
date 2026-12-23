@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -42,23 +43,8 @@ class LessonRequest(APIRequest):
 
 
 class SyllabusRequest(APIRequest):
-    course_title: str = Field(..., min_length=1, max_length=200)
+    course_title: str = Field(..., min_length=1, max_length=100)
     category: str | None = Field(None, max_length=100)
-
-
-class SyllabusLesson(BaseModel):
-    title: str
-    duration: str
-    type: str
-
-
-class SyllabusModule(BaseModel):
-    title: str
-    lessons: list[SyllabusLesson]
-
-
-class SyllabusResponse(BaseModel):
-    modules: list[SyllabusModule]
 
 
 class ExplainCodeRequest(APIRequest):
@@ -68,7 +54,7 @@ class ExplainCodeRequest(APIRequest):
 
 
 class QuizRequest(APIRequest):
-    lesson: str = Field(..., min_length=1, max_length=10000)
+    lesson: str = Field(..., min_length=1, max_length=30000)
 
 
 class QuizQuestion(BaseModel):
@@ -76,16 +62,6 @@ class QuizQuestion(BaseModel):
     options: list[str]
     correct_index: int
     explanation: str
-
-    @field_validator("options")
-    @classmethod
-    def validate_options(cls, options: list[str]) -> list[str]:
-        normalized_options = [option.strip().casefold() for option in options]
-        if any(not option for option in normalized_options):
-            raise ValueError("Quiz options must not contain blank choices.")
-        if len(set(normalized_options)) != len(normalized_options):
-            raise ValueError("Quiz options must be unique")
-        return options
 
 
 class QuizResponse(BaseModel):

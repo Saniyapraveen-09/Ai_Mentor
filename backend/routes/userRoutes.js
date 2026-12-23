@@ -2,7 +2,7 @@
 import express from "express";
 import multer from "multer";
 import path from "path";
-import { protect, admin } from "../middleware/authMiddleware.js";
+import { protect } from "../middleware/authMiddleware.js";
 import validate from "../middleware/validate.js";
 import {
   updateProfileSchema,
@@ -26,10 +26,6 @@ import {
   deleteAccount,
   changePassword,
   completeProfile,
-  requestDataExport,
-  getLatestDataExport,
-  getDataExportStatus,
-  downloadDataExport,
 } from "../controllers/userController.js";
 import crypto from "crypto";
 
@@ -112,13 +108,8 @@ router
   .get(protect, getUserSettings)
   .put(protect, validate(updateSettingsSchema), updateUserSettings);
 
-router.post("/remove-course", protect, admin, validate(removeCourseSchema), removePurchasedCourse);
+router.post("/remove-course", protect, validate(removeCourseSchema), removePurchasedCourse);
 
 router.delete("/delete-account", protect, deleteAccount);
-
-router.post("/data-export", protect, requestDataExport);
-router.get("/data-export", protect, getLatestDataExport);
-router.get("/data-export/:jobId", protect, getDataExportStatus);
-router.get("/data-export/:jobId/download", protect, downloadDataExport);
 
 export default router;

@@ -7,7 +7,6 @@ export default defineConfig((env) =>
     defineConfig({
       test: {
         environment: "jsdom",
-        maxWorkers: 2,
         include: ["src/**/*.test.{js,jsx,ts,tsx}"],
         setupFiles: [],
       },

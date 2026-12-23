@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Flame,
   Play,
+  MoreVertical,
   ChevronDown,
   ChevronRight,
   RotateCcw,
@@ -17,7 +18,6 @@ import API_BASE_URL from "../lib/api";
 import FloatingAssistant from "../components/common/FloatingAssistant";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 import { getErrorMessage } from "../lib/errorHandling.js";
-import { Helmet } from "react-helmet-async";
 
 const WatchedVideos = () => {
   const { t } = useTranslation();
@@ -76,35 +76,23 @@ const WatchedVideos = () => {
   }, []);
 
   if (loading) {
-    return (
-      <>
-        <Helmet>
-          <title>Watched Videos | UptoSkills</title>
-        </Helmet>
-        <LoadingSpinner label={t("watched.loading")} />
-      </>
-    );
+    return <LoadingSpinner label={t("watched.loading")} />;
   }
 
   if (error) {
     return (
-      <>
-        <Helmet>
-          <title>Watched Videos | UptoSkills</title>
-        </Helmet>
-        <main className="flex-1 p-4 md:p-6 lg:p-8 flex items-center justify-center">
-          <div className="max-w-md text-center">
-            <p className="mb-4 text-red-600 dark:text-red-400">{error}</p>
-            <button
-              type="button"
-              onClick={fetchWatchedVideos}
-              className="rounded-lg bg-orange-500 px-4 py-2 font-medium text-white hover:bg-orange-600"
-            >
-              Try again
-            </button>
-          </div>
-        </main>
-      </>
+      <main className="flex-1 p-4 md:p-6 lg:p-8 flex items-center justify-center">
+        <div className="max-w-md text-center">
+          <p className="mb-4 text-red-600 dark:text-red-400">{error}</p>
+          <button
+            type="button"
+            onClick={fetchWatchedVideos}
+            className="rounded-lg bg-orange-500 px-4 py-2 font-medium text-white hover:bg-orange-600"
+          >
+            Try again
+          </button>
+        </div>
+      </main>
     );
   }
 
@@ -415,6 +403,12 @@ const WatchedVideos = () => {
               </>
             )}
           </button>
+          <button
+            className="w-7 h-10 flex items-center justify-center text-muted hover:text-main"
+            onClick={() => console.log("More options for", video.title)}
+          >
+            <MoreVertical className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>
@@ -422,9 +416,6 @@ const WatchedVideos = () => {
 
   return (
     <>
-      <Helmet>
-        <title>Watched Videos | UptoSkills</title>
-      </Helmet>
       {/* Main Dashboard Content */}
       <main className="flex-1 p-4 md:p-6 lg:p-8">
         {/* Page Title */}

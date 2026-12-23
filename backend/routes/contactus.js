@@ -1,4 +1,3 @@
-import buildLogger from "../utils/logger.js";
 // routes/contactus.js
 import express from "express";
 import ContactMessage from "../models/Contactmessage.js";
@@ -7,7 +6,9 @@ import { BadRequestError, ValidationError } from "../utils/error.js";
 
 const router = express.Router();
 
-const log = buildLogger("CONTACT");
+const logContactFailure = (classification) => {
+  console.error(JSON.stringify({ event: "contact_failure", classification }));
+};
 
 /*
 POST /api/contactus
@@ -53,10 +54,7 @@ router.post("/", optionalProtect, async (req, res, next) => {
     });
   } catch (error) {
     if (error?.name === "SequelizeValidationError") {
-      log.warn(
-        { event: "contact_failure", classification: "validation_error" },
-        "Contact validation failed",
-      );
+      logContactFailure("validation_error");
       const details = (error.errors || []).map((issue) => ({
         path: issue.path || "email",
         message: issue.message,
@@ -72,6 +70,7 @@ router.post("/", optionalProtect, async (req, res, next) => {
       });
     }
 
+    logContactFailure("persistence_error");
     return next(error);
   }
 });

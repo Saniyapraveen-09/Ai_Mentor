@@ -8,7 +8,6 @@ import Notification from "./Notification.js";
 import Module from "./Module.js";
 import Lesson from "./Lesson.js";
 import LessonContent from "./LessonContent.js";
-import AdminAuditEvent from "./AdminAuditEvent.js";
 
 // Setup Associations
 Report.belongsTo(User, { foreignKey: "reporterId", as: "reporter" });
@@ -41,5 +40,4 @@ export {
   Module,
   Lesson,
   LessonContent,
-  AdminAuditEvent,
 };

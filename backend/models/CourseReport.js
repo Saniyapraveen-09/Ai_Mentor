@@ -52,7 +52,7 @@ CourseReport.init(
     },
 
     status: {
-      type: DataTypes.ENUM("pending", "resolved", "rejected"),
+      type: DataTypes.ENUM("pending", "resolved"),
       defaultValue: "pending",
     },
   },
