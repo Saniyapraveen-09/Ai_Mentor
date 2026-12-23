@@ -4,9 +4,12 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import subprocess
 from typing import Any
+from backend.config import FFMPEG_TIMEOUT_SECONDS
 import edge_tts
+from PIL import Image, ImageDraw, ImageFont
 
 # Reuse the shared bounded ffprobe runner and error types from subtitles utils
 from backend.utils.subtitles import (
@@ -32,6 +35,7 @@ def check_ffmpeg() -> None:
         subprocess.run(
             ["ffmpeg", "-version"],
             check=True,
+            timeout=10,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -42,9 +46,7 @@ def check_ffmpeg() -> None:
             "FFmpeg is not installed or not available in PATH. "
             "Install FFmpeg before starting the AI service."
         )
-        raise RuntimeError(
-            "FFmpeg is required to start the AI service but was not found in PATH."
-        )
+        raise RuntimeError("FFmpeg is required to start the AI service but was not found in PATH.")
     except subprocess.CalledProcessError as exc:
         logger.error(
             "FFmpeg availability check failed with exit code %s.",
@@ -61,35 +63,53 @@ async def generate_tts(
     voice_id: str = "en-US-GuyNeural",
     rate: str = "+0%",
     pitch: str = "+0Hz",
-) -> None:
-    """Generate audio narration using edge_tts."""
+) -> list[dict] | None:
+    """Generate narration and capture Edge TTS word-boundary metadata."""
     communicate = edge_tts.Communicate(
         text=text,
         voice=voice_id,
         rate=rate,
         pitch=pitch,
+        boundary="WordBoundary",
     )
-    await communicate.save(output_file)
+
+    metadata_file = output_file + ".word-boundaries.jsonl"
+
+    if os.path.exists(metadata_file):
+        os.remove(metadata_file)
+
+    try:
+        await communicate.save(output_file, metadata_fname=metadata_file)
+        try:
+            with open(metadata_file, "r", encoding="utf-8") as file:
+                events = [json.loads(line) for line in file if line.strip()]
+            if all(isinstance(event, dict) for event in events):
+                return events or None
+        except (OSError, ValueError):
+            logger.warning("Speech metadata unavailable, using fallback subtitles.")
+        return None
+    finally:
+        try:
+            os.remove(metadata_file)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logger.warning("Could not clean up speech metadata.")
 
 
 def get_celebrity_video(celebrity_name: str, base_dir: str | None = None) -> str:
     """Select the valid video path for the requested celebrity, or fall back to modi."""
     effective_base = base_dir or BASE_DIR
-    input_video_dir = os.path.realpath(
-        os.path.join(effective_base, "backend", "input")
-    )
+    input_video_dir = os.path.realpath(os.path.join(effective_base, "backend", "input"))
 
     name = celebrity_name.strip().lower() if isinstance(celebrity_name, str) else ""
     if name not in ALLOWED_CELEBRITIES:
         name = "modi"
 
-    candidate = os.path.realpath(
-        os.path.join(input_video_dir, f"{name}.mp4")
-    )
+    candidate = os.path.realpath(os.path.join(input_video_dir, f"{name}.mp4"))
 
-    if (
-        os.path.commonpath([input_video_dir, candidate]) == input_video_dir
-        and os.path.isfile(candidate)
+    if os.path.commonpath([input_video_dir, candidate]) == input_video_dir and os.path.isfile(
+        candidate
     ):
         print(f"[INFO] Renderer source selected | source={name}", flush=True)
         return candidate
@@ -113,19 +133,59 @@ def build_landscape_video_filter() -> str:
 def build_avatar_normalization_args(input_video: str, output_path: str) -> list[str]:
     """Normalize a downloaded avatar video while preserving its own audio."""
     return [
-        "ffmpeg", "-y", "-i", input_video, "-filter_complex", build_landscape_video_filter(),
-        "-map", "[video]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", output_path,
+        "ffmpeg",
+        "-y",
+        "-i",
+        input_video,
+        "-filter_complex",
+        build_landscape_video_filter(),
+        "-map",
+        "[video]",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        output_path,
     ]
 
 
 def build_fallback_ffmpeg_args(input_video: str, audio_path: str, output_path: str) -> list[str]:
     """Create an uncropped 16:9 lesson video with a blurred background."""
     return [
-        "ffmpeg", "-y", "-stream_loop", "-1", "-i", input_video, "-i", audio_path,
-        "-filter_complex", build_landscape_video_filter(), "-map", "[video]", "-map", "1:a:0",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac",
-        "-movflags", "+faststart", "-shortest", output_path,
+        "ffmpeg",
+        "-y",
+        "-stream_loop",
+        "-1",
+        "-i",
+        input_video,
+        "-i",
+        audio_path,
+        "-filter_complex",
+        build_landscape_video_filter(),
+        "-map",
+        "[video]",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        output_path,
     ]
 
 
@@ -136,7 +196,19 @@ async def run_ffmpeg_command(args: list[str]) -> tuple[int, str]:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    _stdout, stderr = await process.communicate()
+    try:
+        _stdout, stderr = await asyncio.wait_for(
+            process.communicate(), timeout=FFMPEG_TIMEOUT_SECONDS
+        )
+    except (TimeoutError, asyncio.CancelledError):
+        # A cancelled communicate() does not stop the external encoder.
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+        await process.communicate()
+        raise
     error_message = stderr.decode(errors="replace") if stderr else ""
     return process.returncode, error_message
 
@@ -180,7 +252,12 @@ def probe_video_metadata(
             raise MediaProbeError("Invalid video metadata JSON from probe")
         streams = data.get("streams")
         # Fail explicitly if no video stream dict exists instead of returning fake zeroed metadata
-        if not streams or not isinstance(streams, list) or not isinstance(streams[0], dict) or not streams[0]:
+        if (
+            not streams
+            or not isinstance(streams, list)
+            or not isinstance(streams[0], dict)
+            or not streams[0]
+        ):
             raise MediaProbeError("No video streams found in probe output")
         stream = streams[0]
         return {
@@ -193,3 +270,105 @@ def probe_video_metadata(
     except (json.JSONDecodeError, KeyError, ValueError, TypeError, AttributeError) as exc:
         # Wrap parsing failures in MediaProbeError without echoing raw stdout
         raise MediaProbeError("Invalid video metadata JSON from probe") from exc
+
+
+async def apply_ai_disclosure_watermark(video_path: str) -> None:
+    """Burn a visible AI-generated disclosure into a rendered video.
+
+    The original video is replaced only after FFmpeg successfully renders
+    the disclosed version. An undisclosed video is never left for delivery
+    when this operation fails.
+    """
+    watermark_path = f"{video_path}.disclosure.png"
+    output_path = f"{video_path}.disclosed.mp4"
+
+    try:
+        image = Image.new("RGBA", (500, 70), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+
+        font_path = None
+
+        if shutil.which("fc-match"):
+            match = subprocess.run(
+                ["fc-match", "-f", "%{file}", "Arial"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            candidate = match.stdout.strip()
+            if candidate and os.path.isfile(candidate):
+                font_path = candidate
+
+        if not font_path:
+            for candidate in (
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "C:/Windows/Fonts/arial.ttf",
+            ):
+                if os.path.isfile(candidate):
+                    font_path = candidate
+                    break
+
+        font = ImageFont.truetype(font_path, 28) if font_path else ImageFont.load_default()
+
+        draw.rounded_rectangle(
+            (5, 5, 495, 65),
+            radius=10,
+            fill=(0, 0, 0, 190),
+        )
+        draw.text(
+            (22, 19),
+            "AI-GENERATED CONTENT",
+            font=font,
+            fill=(255, 255, 255, 255),
+        )
+        image.save(watermark_path)
+
+        args = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            video_path,
+            "-i",
+            watermark_path,
+            "-filter_complex",
+            "[0:v:0][1:v:0]overlay=W-w-30:H-h-30:format=auto[marked]",
+            "-map",
+            "[marked]",
+            "-map",
+            "0:a?",
+            "-map_metadata",
+            "0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-movflags",
+            "+faststart",
+            output_path,
+        ]
+
+        returncode, stderr = await run_ffmpeg_command(args)
+
+        if returncode != 0 or not os.path.isfile(output_path):
+            raise RuntimeError(f"AI disclosure watermark rendering failed: {stderr[-2000:]}")
+
+        os.replace(output_path, video_path)
+        logger.info("AI disclosure watermark applied to generated video.")
+
+    except Exception:
+        if os.path.isfile(video_path):
+            os.remove(video_path)
+        raise
+
+    finally:
+        for temporary_path in (watermark_path, output_path):
+            if os.path.isfile(temporary_path):
+                os.remove(temporary_path)

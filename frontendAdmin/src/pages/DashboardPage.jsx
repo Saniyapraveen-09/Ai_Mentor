@@ -16,9 +16,10 @@ const Metric = ({ label, value, icon, type }) => {
   const currentStyle = styles[type] || styles.blue;
 
   return (
-    <article className="rounded-2xl border border-border bg-card p-6 shadow-sm hover:shadow-md transition-shadow">
+    <article className="rounded-card border border-border bg-card p-6 shadow-card transition-shadow hover:shadow-md">
+      {" "}
       <div className="flex items-center justify-between mb-4">
-        <div className={`p-3 rounded-xl ${currentStyle.bg}`}>
+        <div className={`p-3 rounded-control ${currentStyle.bg}`}>
           {createElement(icon, { className: `w-6 h-6 ${currentStyle.text}` })}
         </div>
       </div>
@@ -55,7 +56,7 @@ function DashboardPage() {
   if (error) return <div className="p-10 text-center text-red-500">Error: {error}</div>;
 
   return (
-    <div className="p-6 md:p-8 space-y-8">
+    <div className="space-y-8">
       <div>
         <h2 className="text-3xl font-black uppercase tracking-tight text-main">Admin Dashboard</h2>
         <p className="text-muted font-medium mt-1">Overview of your platform's performance.</p>

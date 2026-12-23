@@ -40,23 +40,14 @@ def _get_fence(line):
 
 
 def _is_closing_fence(line, fence):
-    pattern = (
-        r"^ {0,3}"
-        + re.escape(fence[0])
-        + "{"
-        + str(len(fence))
-        + r",}[ \t]*$"
-    )
+    pattern = r"^ {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}[ \t]*$"
     return re.match(pattern, line) is not None
 
 
 def normalize_text(text):
     text = unicodedata.normalize("NFC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = "".join(
-        char for char in text
-        if char in "\n\t" or unicodedata.category(char) != "Cc"
-    )
+    text = "".join(char for char in text if char in "\n\t" or unicodedata.category(char) != "Cc")
 
     result = []
     fence = None
@@ -126,10 +117,12 @@ class MarkdownExtractor(TextExtractor):
 
             match = re.match(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
             if match:
-                headings.append({
-                    "level": len(match.group(1)),
-                    "text": match.group(2).strip(),
-                })
+                headings.append(
+                    {
+                        "level": len(match.group(1)),
+                        "text": match.group(2).strip(),
+                    }
+                )
 
         return ExtractionResult(
             text=normalize_text(text),
@@ -181,9 +174,7 @@ class TextExtractorRegistry:
             text = data.decode("utf-8-sig")
 
             control_count = sum(
-                1 for char in text
-                if unicodedata.category(char) == "Cc"
-                and char not in "\n\t\r"
+                1 for char in text if unicodedata.category(char) == "Cc" and char not in "\n\t\r"
             )
 
             if control_count > max(1, len(text) * 0.05):

@@ -5,12 +5,15 @@ import { Helmet } from "react-helmet-async";
 import Header from "../components/Header";
 import { useAuth } from "../context/AuthContext";
 import API_BASE_URL from "../lib/api";
-import { Play, ChevronDown, ChevronUp, X } from "lucide-react";
+import { Play, ChevronDown, ChevronUp, X, Bookmark } from "lucide-react";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../lib/errorHandling.js";
 import { loadRazorpayScript } from "../lib/loadRazorPay";
 import CourseFeedback from "../components/common/CourseFeedback";
+import { getCourseFeedback } from "../lib/courseFeedback";
 import LoadingSpinner from "../components/common/LoadingSpinner";
+import CourseLearningOutcomes from "../components/CourseLearningOutcomes";
+import Modal from "../components/common/Modal";
 /* safe getter */
 function safeGet(obj, path, fallback = undefined) {
   if (!obj || !path) return fallback;
@@ -47,6 +50,9 @@ export default function CoursePreview() {
   const navigate = useNavigate();
   const { user, fetchUserProfile } = useAuth();
   const [courseMeta, setCourseMeta] = useState(null);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedbackStats, setFeedbackStats] = useState(null);
   const [learningData, setLearningData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -80,13 +86,19 @@ export default function CoursePreview() {
         const metaUrl = `${API_BASE_URL}/api/courses/${courseId}`;
         const learnUrl = `${API_BASE_URL}/api/courses/${courseId}/learning`;
         const token = localStorage.getItem("token");
-        const [metaRes, learnRes] = await Promise.all([
+        const [metaRes, learnRes, feedbackRes, wishlistRes] = await Promise.all([
           fetch(metaUrl),
           fetch(learnUrl, {
             headers: {
               Authorization: `Bearer ${token}`,
             },
           }),
+          getCourseFeedback(courseId).catch(() => null),
+          fetch(`${API_BASE_URL}/api/courses/wishlist`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }).catch(() => null),
         ]);
         if (!metaRes.ok) throw new Error("Failed to fetch course meta");
         if (learnRes.status === 401) {
@@ -100,6 +112,13 @@ export default function CoursePreview() {
         if (!cancelled) {
           setCourseMeta(meta || {});
           setLearningData(learning || {});
+          setFeedbackStats(feedbackRes);
+          const wishlistData = wishlistRes?.ok ? await wishlistRes.json() : null;
+
+          setIsSaved(
+            Array.isArray(wishlistData?.courses) &&
+              wishlistData.courses.some((course) => String(course.id) === String(courseId)),
+          );
           // init module open state
           const mods = Array.isArray(learning?.modules)
             ? learning.modules
@@ -162,6 +181,38 @@ export default function CoursePreview() {
       cancelled = true;
     };
   }, [courseId]);
+  const handleToggleSave = async () => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(`${API_BASE_URL}/api/courses/wishlist/${courseId}`, {
+        method: isSaved ? "DELETE" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not update saved course");
+      }
+
+      setIsSaved(!isSaved);
+
+      toast.success(isSaved ? "Course removed from saved courses" : "Course saved successfully");
+    } catch (error) {
+      console.error("Wishlist update failed:", error);
+      toast.error("Could not update saved course. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
   // image error handlers: cycle through candidates
   const handleHeroError = () => {
     const candidates = heroCandidatesRef.current || [];
@@ -467,7 +518,17 @@ export default function CoursePreview() {
   }
   const subtitle = safeGet(learningData, "course.subtitle", safeGet(courseMeta, "subtitle", ""));
   const instructorName = safeGet(courseMeta, "instructor", "Instructor");
-  const rating = safeGet(courseMeta, "rating", 4.8);
+  const totalReviews = Number(
+    feedbackStats?.totalReviews ?? safeGet(courseMeta, "totalReviews", 0),
+  );
+  const rawRating =
+    totalReviews > 0 ? feedbackStats?.avgRating : safeGet(courseMeta, "rating", null);
+  const hasRating = Number(rawRating) > 0;
+  const rating = hasRating ? Number(rawRating).toFixed(1) : "No ratings";
+  const reviewsLabel =
+    totalReviews > 0
+      ? `${totalReviews} ${totalReviews === 1 ? "review" : "reviews"}`
+      : "No reviews yet";
   const students = safeGet(
     courseMeta,
     "students",
@@ -480,15 +541,14 @@ export default function CoursePreview() {
     safeGet(courseMeta, "priceValue", null) ? `₹${safeGet(courseMeta, "priceValue")}` : "₹0",
   );
   const priceOriginal = safeGet(courseMeta, "priceOriginal", safeGet(courseMeta, "price", "7000"));
-  const whatYouWillLearn = Array.isArray(safeGet(courseMeta, "whatYouWillLearn", null))
-    ? safeGet(courseMeta, "whatYouWillLearn", [])
-    : Array.isArray(safeGet(learningData, "course.keyTakeaways", null))
-      ? safeGet(learningData, "course.keyTakeaways", [])
-      : [
-          "Understand core concepts and practical workflows",
-          "Build real-world projects and examples",
-          "Apply industry tools and best practices",
-        ];
+  const courseGoals = safeGet(courseMeta, "whatYouWillLearn", []);
+  const learningGoals = safeGet(learningData, "course.keyTakeaways", []);
+  const whatYouWillLearn =
+    Array.isArray(courseGoals) && courseGoals.length > 0
+      ? courseGoals
+      : Array.isArray(learningGoals)
+        ? learningGoals
+        : [];
   const modules = Array.isArray(safeGet(learningData, "modules", null))
     ? safeGet(learningData, "modules", [])
     : Array.isArray(safeGet(courseMeta, "modules", null))
@@ -501,9 +561,11 @@ export default function CoursePreview() {
         { text: "Access on mobile and desktop" },
         { text: "Certificate of completion" },
       ];
-  const isPurchased =
-    Array.isArray(user?.purchasedCourses) &&
-    user.purchasedCourses.some((c) => Number(c.courseId) === Number(courseId));
+  const purchasedCourse = Array.isArray(user?.purchasedCourses)
+    ? user.purchasedCourses.find((c) => Number(c.courseId) === Number(courseId))
+    : null;
+  const isPurchased = Boolean(purchasedCourse);
+  const openLesson = (lessonId) => navigate(`/learning/${courseId}`, { state: { lessonId } });
   return (
     <div className="min-h-screen bg-canvas text-main">
       <Helmet>
@@ -562,9 +624,17 @@ export default function CoursePreview() {
                 {/* stats + what you'll learn */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
                   <div className="bg-card p-4 rounded-lg text-center shadow-sm">
-                    <div className="text-yellow-400">★★★★★</div>
-                    <div className="text-xl font-semibold">{rating}</div>
-                    <div className="text-xs text-muted">12,847 reviews</div>
+                    <div className={hasRating ? "text-yellow-400" : "text-muted/40"}>
+                      {hasRating ? "★★★★★" : "☆☆☆☆☆"}
+                    </div>
+                    <div
+                      className={
+                        hasRating ? "text-xl font-semibold" : "text-base font-semibold text-muted"
+                      }
+                    >
+                      {rating}
+                    </div>
+                    <div className="text-xs text-muted">{reviewsLabel}</div>
                   </div>
                   <div className="bg-card p-4 rounded-lg text-center shadow-sm">
                     <div className="text-purple-400 font-semibold text-xl">{students}</div>
@@ -575,25 +645,12 @@ export default function CoursePreview() {
                     <div className="text-xs text-muted">Total content</div>
                   </div>
                 </div>
-                <div className="bg-card rounded-xl p-6 border border-border mt-6 shadow-[0_8px_24px_rgba(15,23,42,0.03)]">
-                  <h3 className="text-lg font-semibold mb-4">What you'll learn</h3>
-                  <div className="grid sm:grid-cols-2 gap-3 text-sm text-muted">
-                    {whatYouWillLearn.map((w, i) => (
-                      <div key={i} className="flex items-start gap-3">
-                        <svg className="w-5 h-5 mt-1 flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                          <path
-                            d="M5 13l4 4L19 7"
-                            stroke="#10B981"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                        <div>{typeof w === "string" ? w : w.text || JSON.stringify(w)}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <CourseLearningOutcomes
+                  goals={whatYouWillLearn}
+                  modules={modules}
+                  completedLessons={purchasedCourse?.progress?.completedLessons}
+                  onOpenLesson={isPurchased ? openLesson : undefined}
+                />
                 {/* Curriculum */}
                 <div className="mt-6">
                   <div className="flex items-center justify-between mb-3">
@@ -617,7 +674,11 @@ export default function CoursePreview() {
                           : [];
                         const isOpen = !!openModules[id];
                         return (
-                          <div key={id} className="bg-card rounded-md border border-border p-4">
+                          <div
+                            key={id}
+                            id={`course-module-${idx}`}
+                            className="bg-card rounded-md border border-border p-4"
+                          >
                             <button
                               onClick={() => toggleModule(id)}
                               className="w-full flex items-center justify-between text-left"
@@ -774,6 +835,15 @@ export default function CoursePreview() {
                   {isPurchasing ? "Processing..." : "Buy Now"}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                disabled={isSaving}
+                className="w-full border border-border text-main font-semibold py-3 rounded-lg mb-3 hover:bg-canvas-alt disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                <Bookmark className={`w-5 h-5 ${isSaved ? "fill-current" : ""}`} />
+                {isSaving ? "Updating..." : isSaved ? "Remove from Saved" : "Save Course"}
+              </button>
               <div className="mt-4 space-y-3 text-sm text-muted">
                 {features.map((f, i) => (
                   <div key={i} className="flex items-start gap-3">
@@ -811,9 +881,15 @@ export default function CoursePreview() {
       </main>
       {/* ENROLL CONFIRM POPUP (same style as CoursesPage) */}
       {showEnrollPopup && selectedCourse && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 ui-overlay-motion">
+        <Modal
+          open
+          onClose={() => setShowEnrollPopup(false)}
+          labelledBy="course-preview-enrollment-title"
+          className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 ui-overlay-motion"
+        >
           <div className="bg-card w-full max-w-md rounded-2xl p-6 pt-10 relative border border-border">
             <button
+              aria-label="Close enrollment"
               onClick={() => setShowEnrollPopup(false)}
               className="absolute top-3 right-4 z-20 text-black text-lg font-bold"
             >
@@ -824,7 +900,9 @@ export default function CoursePreview() {
               alt={selectedCourse.title}
               className="w-full h-40 object-cover rounded-xl mb-4"
             />
-            <h2 className="text-xl font-bold text-main">{selectedCourse.title}</h2>
+            <h2 id="course-preview-enrollment-title" className="text-xl font-bold text-main">
+              {selectedCourse.title}
+            </h2>
             <p className="text-sm text-muted mt-1">
               {selectedCourse.category} • {selectedCourse.level}
             </p>
@@ -862,7 +940,7 @@ export default function CoursePreview() {
               </button>
             )}
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

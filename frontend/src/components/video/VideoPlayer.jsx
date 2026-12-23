@@ -15,6 +15,49 @@ import {
   RotateCw,
 } from "lucide-react";
 import "../learning/learning-workspace.css";
+import { apiFetch } from "../../lib/api";
+
+// Native video requests cannot attach the learner's Bearer header.
+// Keep the authenticated blob local to this player, never in saved progress.
+function usePlaybackUrl(url) {
+  const [local, setLocal] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const protectedMedia = url?.startsWith("/api/ai/video/");
+  useEffect(() => {
+    if (!protectedMedia) {
+      setLocal(null);
+      return;
+    }
+    let objectUrl;
+    const controller = new AbortController();
+    apiFetch(url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Video unavailable");
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setLocal({ url, objectUrl });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLocal({ url, error: true });
+      });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url, protectedMedia, attempt]);
+  if (!protectedMedia) return { source: url };
+  if (local?.url !== url) return { loading: true };
+  if (local.error)
+    return {
+      error: true,
+      retry: () => {
+        setLocal(null);
+        setAttempt((value) => value + 1);
+      },
+    };
+  return { source: local.objectUrl };
+}
 
 export default function VideoPlayer({
   title,
@@ -26,6 +69,7 @@ export default function VideoPlayer({
   videoRef,
   handleProgress,
   isAIVideoLoading,
+  generationStage,
   isPlaying,
   volume = 1,
   isMuted,
@@ -90,13 +134,23 @@ export default function VideoPlayer({
     "--lw-caption-background-opacity": captionPreferences.backgroundOpacity / 100,
   };
   const timer = useRef(null);
-  const source = selectedCelebrity ? aiVideoUrl : null;
-  const generating = !!isAIVideoLoading && !source;
-  const failed = !!source && media.source === source && media.failed;
+  const { source, loading, error, retry } = usePlaybackUrl(selectedCelebrity ? aiVideoUrl : null);
+  const generating = loading || (!!isAIVideoLoading && !source);
+  const failed = error || (!!source && media.source === source && media.failed);
   const buffering = !!source && media.source === source && media.buffering && !failed;
   const showControls = controls || !isPlaying || buffering || settingsOpen;
   const position = Math.max(0, Math.min(100, progress || 0));
   const buffered = media.source === source ? Math.max(position, media.buffered) : position;
+  const remainingTime =
+    Number.isFinite(duration) && duration > 0
+      ? Math.max(0, duration - (Number.isFinite(currentTime) ? currentTime : 0))
+      : 0;
+  const canFullscreen =
+    typeof document !== "undefined" &&
+    document.fullscreenEnabled !== false &&
+    document.webkitFullscreenEnabled !== false &&
+    document.mozFullScreenEnabled !== false &&
+    document.msFullscreenEnabled !== false;
   const reveal = () => {
     setControls(true);
     clearTimeout(timer.current);
@@ -193,9 +247,9 @@ export default function VideoPlayer({
         }}
         onProgress={syncBuffered}
         onWaiting={() => updateMedia({ buffering: true })}
-        onCanPlay={() => updateMedia({ buffering: false })}
-        onPlaying={() => updateMedia({ buffering: false })}
-        onLoadedData={() => updateMedia({ buffering: false })}
+        onCanPlay={() => updateMedia({ buffering: false, failed: false })}
+        onPlaying={() => updateMedia({ buffering: false, failed: false })}
+        onLoadedData={() => updateMedia({ buffering: false, failed: false })}
         onError={() => {
           if (!source) return;
           updateMedia({ buffering: false, failed: true });
@@ -229,6 +283,7 @@ export default function VideoPlayer({
             type="button"
             className="lw-player-retry"
             onClick={() => {
+              if (retry) return retry();
               updateMedia({ failed: false, buffering: true });
               videoRef.current?.load();
             }}
@@ -241,6 +296,32 @@ export default function VideoPlayer({
         <div className="lw-player-loading" role="status">
           <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" size={25} />
           <p>{t(generating ? "learning.workspace.generating" : "learning.player.loading_video")}</p>
+          {generating && (
+            <ol className="lw-generation-steps">
+              {[
+                { id: "script_generation", label: "Drafting Educational Script (Gemini)" },
+                { id: "audio_generation", label: "Synthesizing AI Audio Narration (TTS)" },
+                { id: "video_rendering", label: "Rendering Speaker Video & Syncing Media" },
+                { id: "cloudinary_upload", label: "Uploading to Cloudinary & Stream Ready" },
+              ].map((step, index) => {
+                const stages = ["script_generation", "audio_generation", "video_rendering", "cloudinary_upload"];
+                const activeIndex = stages.indexOf(generationStage);
+                const completed = activeIndex > index;
+                const active = generationStage === step.id;
+
+                return (
+                  <li
+                    key={step.id}
+                    className={completed ? "is-complete" : active ? "is-active" : ""}
+                    aria-current={active ? "step" : undefined}
+                  >
+                    <span>{completed ? "✓" : index + 1}</span>
+                    {step.label}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           {generating && onCancelGeneration && (
             <button type="button" className="lw-cancel-generation" onClick={onCancelGeneration}>
               {t("learning.workspace.cancel_generation")}
@@ -312,8 +393,14 @@ export default function VideoPlayer({
                   data-shortcuts-ignore
                 />
               </div>
-              <span className="lw-player-time">
+              <span
+                className="lw-player-time"
+                aria-label={t("learning.player.time", "Playback time")}
+              >
                 {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
+                {Number.isFinite(duration) && duration > 0 && (
+                  <span className="lw-player-remaining"> (-{formatTime(remainingTime)})</span>
+                )}
               </span>
             </div>
             <div className="lw-player-right">
@@ -341,15 +428,16 @@ export default function VideoPlayer({
                 <CaptionsGlyph active={captions} />,
                 { "aria-pressed": captions, className: "lw-captions-toggle" },
               )}
-              {control(
-                t(
-                  isFullscreen
-                    ? "learning.workspace.exit_fullscreen"
-                    : "learning.workspace.fullscreen",
-                ),
-                toggleFullscreen,
-                isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />,
-              )}
+              {canFullscreen &&
+                control(
+                  t(
+                    isFullscreen
+                      ? "learning.workspace.exit_fullscreen"
+                      : "learning.workspace.fullscreen",
+                  ),
+                  toggleFullscreen,
+                  isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />,
+                )}
             </div>
           </div>
         </div>

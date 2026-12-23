@@ -92,9 +92,7 @@ def test_fenced_code_is_preserved_as_a_unit():
 
 def test_long_prose_chunks_include_bounded_overlap_without_exceeding_size():
     config = ChunkConfig(chunk_size=10, chunk_overlap=3, min_chunk_size=0)
-    document = SourceDocument(
-        text=" ".join(f"word{index:03d}" for index in range(60))
-    )
+    document = SourceDocument(text=" ".join(f"word{index:03d}" for index in range(60)))
 
     chunks = chunk(document, config)
 

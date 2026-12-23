@@ -1,4 +1,3 @@
-
 """
 Text chunking utilities for the AI Mentor application.
 
@@ -26,9 +25,7 @@ class ChunkConfig:
             raise ValueError("chunk_size must be greater than zero")
 
         if not 0 <= self.chunk_overlap < self.chunk_size:
-            raise ValueError(
-                "chunk_overlap must be smaller than chunk_size"
-            )
+            raise ValueError("chunk_overlap must be smaller than chunk_size")
 
         if self.min_chunk_size < 0:
             raise ValueError("min_chunk_size cannot be negative")
@@ -81,6 +78,7 @@ class _TextUnit:
 # Basic utilities
 # --------------------------------------------------
 
+
 def estimate_tokens(text: str) -> int:
     """
     Estimate token count without an external tokenizer.
@@ -96,10 +94,7 @@ def generate_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _create_embedding_text(
-    text: str,
-    heading_path: HeadingPath
-) -> str:
+def _create_embedding_text(text: str, heading_path: HeadingPath) -> str:
     """Add heading context to the text sent for embedding."""
 
     headings = [
@@ -121,10 +116,8 @@ def _create_embedding_text(
 # Splitting text
 # --------------------------------------------------
 
-def _split_long_sentence(
-    sentence: str,
-    chunk_size: int
-) -> list[str]:
+
+def _split_long_sentence(sentence: str, chunk_size: int) -> list[str]:
     """Split a long sentence at word boundaries."""
 
     parts = []
@@ -161,29 +154,20 @@ def _text_suffix_within_token_budget(text: str, token_budget: int) -> str:
     return " ".join(suffix)
 
 
-def _split_paragraph(
-    paragraph: str,
-    chunk_size: int
-) -> list[str]:
+def _split_paragraph(paragraph: str, chunk_size: int) -> list[str]:
     """Split an oversized paragraph into sentences."""
 
     if estimate_tokens(paragraph) <= chunk_size:
         return [paragraph]
 
-    sentences = re.split(
-        r"(?<=[.!?])\s+",
-        paragraph.strip()
-    )
+    sentences = re.split(r"(?<=[.!?])\s+", paragraph.strip())
 
     parts = []
     current = ""
 
     for sentence in sentences:
         if estimate_tokens(sentence) > chunk_size:
-            sentence_parts = _split_long_sentence(
-                sentence,
-                chunk_size
-            )
+            sentence_parts = _split_long_sentence(sentence, chunk_size)
         else:
             sentence_parts = [sentence]
 
@@ -206,10 +190,8 @@ def _split_paragraph(
 # Reading document structure
 # --------------------------------------------------
 
-def _parse_document(
-    document: SourceDocument,
-    config: ChunkConfig
-) -> list[_TextUnit]:
+
+def _parse_document(document: SourceDocument, config: ChunkConfig) -> list[_TextUnit]:
     """Extract paragraphs and code blocks while tracking headings."""
 
     units = []
@@ -227,10 +209,7 @@ def _parse_document(
             course=document.course,
             module=document.module,
             lesson=document.lesson,
-            headings=tuple(
-                heading_stack[level]
-                for level in sorted(heading_stack)
-            ),
+            headings=tuple(heading_stack[level] for level in sorted(heading_stack)),
         )
 
     def add_paragraph():
@@ -246,13 +225,8 @@ def _parse_document(
             else config.chunk_size
         )
 
-        for part in _split_paragraph(
-            paragraph,
-            max(1, paragraph_chunk_size)
-        ):
-            units.append(
-                _TextUnit(part, get_heading_path())
-            )
+        for part in _split_paragraph(paragraph, max(1, paragraph_chunk_size)):
+            units.append(_TextUnit(part, get_heading_path()))
 
     def add_code_block():
         if not code_lines:
@@ -266,9 +240,7 @@ def _parse_document(
         path = get_heading_path()
 
         if estimate_tokens(block) <= config.chunk_size:
-            units.append(
-                _TextUnit(block, path, is_code=True)
-            )
+            units.append(_TextUnit(block, path, is_code=True))
             return
 
         # Large code blocks are split only between lines.
@@ -276,38 +248,19 @@ def _parse_document(
 
         for line in code.splitlines():
             candidate_lines = current_lines + [line]
-            candidate = (
-                f"{opening_fence}\n"
-                + "\n".join(candidate_lines)
-                + f"\n{fence_marker}"
-            )
+            candidate = f"{opening_fence}\n" + "\n".join(candidate_lines) + f"\n{fence_marker}"
 
-            if (
-                current_lines
-                and estimate_tokens(candidate) > config.chunk_size
-            ):
-                part = (
-                    f"{opening_fence}\n"
-                    + "\n".join(current_lines)
-                    + f"\n{fence_marker}"
-                )
+            if current_lines and estimate_tokens(candidate) > config.chunk_size:
+                part = f"{opening_fence}\n" + "\n".join(current_lines) + f"\n{fence_marker}"
 
-                units.append(
-                    _TextUnit(part, path, is_code=True)
-                )
+                units.append(_TextUnit(part, path, is_code=True))
                 current_lines = [line]
             else:
                 current_lines.append(line)
 
         if current_lines:
-            part = (
-                f"{opening_fence}\n"
-                + "\n".join(current_lines)
-                + f"\n{fence_marker}"
-            )
-            units.append(
-                _TextUnit(part, path, is_code=True)
-            )
+            part = f"{opening_fence}\n" + "\n".join(current_lines) + f"\n{fence_marker}"
+            units.append(_TextUnit(part, path, is_code=True))
 
     for line in document.text.splitlines():
         stripped = line.strip()
@@ -336,10 +289,7 @@ def _parse_document(
             inside_code = True
             continue
 
-        heading_match = re.match(
-            r"^(#{1,6})\s+(.+?)\s*#*\s*$",
-            stripped
-        )
+        heading_match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", stripped)
 
         if heading_match:
             add_paragraph()
@@ -347,11 +297,7 @@ def _parse_document(
             level = len(heading_match.group(1))
             heading = heading_match.group(2).strip()
 
-            heading_stack = {
-                key: value
-                for key, value in heading_stack.items()
-                if key < level
-            }
+            heading_stack = {key: value for key, value in heading_stack.items() if key < level}
 
             heading_stack[level] = heading
             continue
@@ -375,13 +321,13 @@ def _parse_document(
 # Creating chunks
 # --------------------------------------------------
 
+
 def _join_units(units: list[_TextUnit]) -> str:
     return "\n\n".join(unit.text for unit in units)
 
 
 def _build_chunks(
-    units: list[_TextUnit],
-    config: ChunkConfig
+    units: list[_TextUnit], config: ChunkConfig
 ) -> list[tuple[str, HeadingPath, str]]:
     """Group related text units without exceeding the size limit."""
 
@@ -391,25 +337,17 @@ def _build_chunks(
     current_overlap = ""
 
     for unit in units:
-
         # Keep different heading sections separate.
         if current_units and unit.heading_path != current_path:
-            chunks.append(
-                (_join_units(current_units), current_path, current_overlap)
-            )
+            chunks.append((_join_units(current_units), current_path, current_overlap))
             current_units = []
             current_overlap = ""
 
         candidate_units = current_units + [unit]
         candidate_text = _join_units(candidate_units)
 
-        if (
-            current_units
-            and estimate_tokens(candidate_text) > config.chunk_size
-        ):
-            chunks.append(
-                (_join_units(current_units), current_path, current_overlap)
-            )
+        if current_units and estimate_tokens(candidate_text) > config.chunk_size:
+            chunks.append((_join_units(current_units), current_path, current_overlap))
 
             overlap_units = []
             overlap_size = 0
@@ -444,9 +382,7 @@ def _build_chunks(
                 break
 
             while (
-                overlap_units
-                and estimate_tokens(_join_units(overlap_units))
-                > config.chunk_overlap
+                overlap_units and estimate_tokens(_join_units(overlap_units)) > config.chunk_overlap
             ):
                 overlap_units.pop(0)
 
@@ -456,8 +392,7 @@ def _build_chunks(
             # Remove overlap if it prevents the new chunk from fitting.
             while (
                 len(current_units) > 1
-                and estimate_tokens(_join_units(current_units))
-                > config.chunk_size
+                and estimate_tokens(_join_units(current_units)) > config.chunk_size
             ):
                 current_units.pop(0)
                 current_overlap = _join_units(current_units[:-1])
@@ -468,16 +403,13 @@ def _build_chunks(
         current_path = unit.heading_path
 
     if current_units:
-        chunks.append(
-            (_join_units(current_units), current_path, current_overlap)
-        )
+        chunks.append((_join_units(current_units), current_path, current_overlap))
 
     return chunks
 
 
 def _merge_trailing_chunk(
-    chunks: list[tuple[str, HeadingPath, str]],
-    config: ChunkConfig
+    chunks: list[tuple[str, HeadingPath, str]], config: ChunkConfig
 ) -> list[tuple[str, HeadingPath, str]]:
     """Merge a small final chunk when the size limit allows it."""
 
@@ -490,7 +422,7 @@ def _merge_trailing_chunk(
     if previous_path != last_path:
         return chunks
 
-    new_text = last_text[len(last_overlap):]
+    new_text = last_text[len(last_overlap) :]
     if new_text.startswith("\n\n"):
         new_text = new_text[2:]
 
@@ -510,10 +442,8 @@ def _merge_trailing_chunk(
 # Public function
 # --------------------------------------------------
 
-def chunk(
-    document: SourceDocument,
-    config: ChunkConfig
-) -> list[TextChunk]:
+
+def chunk(document: SourceDocument, config: ChunkConfig) -> list[TextChunk]:
     """
     Split a source document into ordered, searchable chunks.
 
@@ -542,10 +472,7 @@ def chunk(
                 page_range=document.page_range,
                 token_estimate=estimate_tokens(text),
                 content_hash=generate_hash(text),
-                embedding_text=_create_embedding_text(
-                    text,
-                    heading_path
-                ),
+                embedding_text=_create_embedding_text(text, heading_path),
             )
         )
 

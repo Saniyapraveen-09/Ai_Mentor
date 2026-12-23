@@ -38,9 +38,11 @@ def test_chunk_text_returns_deterministic_structured_chunks(client):
         "page_range": [1, 2],
     }
 
-    with patch("backend.utils.service_auth.AI_SERVICE_KEY", "test-service-key"), patch(
-        "backend.api.v1.endpoints.chunking.RAG_CHUNK_SIZE", 100
-    ), patch("backend.api.v1.endpoints.chunking.RAG_CHUNK_OVERLAP", 0):
+    with (
+        patch("backend.utils.service_auth.AI_SERVICE_KEY", "test-service-key"),
+        patch("backend.api.v1.endpoints.chunking.RAG_CHUNK_SIZE", 100),
+        patch("backend.api.v1.endpoints.chunking.RAG_CHUNK_OVERLAP", 0),
+    ):
         headers = {"x-service-key": "test-service-key"}
         first = client.post("/chunk-text", json=request, headers=headers)
         second = client.post("/chunk-text", json=request, headers=headers)
@@ -77,8 +79,9 @@ def test_chunk_text_rejects_out_of_order_page_range(client):
 
 
 def test_chunk_text_enforces_configured_upload_size(client):
-    with patch("backend.utils.service_auth.AI_SERVICE_KEY", "test-service-key"), patch(
-        "backend.api.v1.endpoints.chunking.RAG_MAX_UPLOAD_BYTES", 4
+    with (
+        patch("backend.utils.service_auth.AI_SERVICE_KEY", "test-service-key"),
+        patch("backend.api.v1.endpoints.chunking.RAG_MAX_UPLOAD_BYTES", 4),
     ):
         response = client.post(
             "/chunk-text",

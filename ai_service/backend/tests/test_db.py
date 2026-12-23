@@ -1,4 +1,3 @@
-
 import os
 import sys
 from pathlib import Path
@@ -48,16 +47,12 @@ def test_credentials_are_hidden_from_config_repr():
 
 def test_invalid_pool_size_is_rejected():
     with pytest.raises(ValueError, match="pool size"):
-        db.build_database_config(
-            local_env(DB_POOL_MIN="5", DB_POOL_MAX="2")
-        )
+        db.build_database_config(local_env(DB_POOL_MIN="5", DB_POOL_MAX="2"))
 
 
 def test_invalid_pool_timeout_is_rejected():
     with pytest.raises(ValueError, match="pool timeout"):
-        db.build_database_config(
-            local_env(DB_POOL_ACQUIRE="0")
-        )
+        db.build_database_config(local_env(DB_POOL_ACQUIRE="0"))
 
 
 def test_production_rejects_insecure_ssl():
@@ -76,8 +71,7 @@ def test_production_neon_requires_verify_full():
             {
                 "NODE_ENV": "production",
                 "NEON_DATABASE_URL": (
-                    "postgresql://test_user:test_password@localhost/test_db"
-                    "?sslmode=require"
+                    "postgresql://test_user:test_password@localhost/test_db?sslmode=require"
                 ),
             }
         )
@@ -88,8 +82,7 @@ def test_production_neon_accepts_verify_full():
         {
             "NODE_ENV": "production",
             "NEON_DATABASE_URL": (
-                "postgresql://test_user:test_password@localhost/test_db"
-                "?sslmode=verify-full"
+                "postgresql://test_user:test_password@localhost/test_db?sslmode=verify-full"
             ),
         }
     )
@@ -100,11 +93,7 @@ def test_production_neon_accepts_verify_full():
 
 def test_neon_defaults_to_verified_tls():
     config = db.build_database_config(
-        {
-            "NEON_DATABASE_URL": (
-                "postgresql://test_user:test_password@localhost/test_db"
-            )
-        }
+        {"NEON_DATABASE_URL": ("postgresql://test_user:test_password@localhost/test_db")}
     )
 
     assert "sslmode=verify-full" in config.conninfo
@@ -114,8 +103,7 @@ def test_insecure_ssl_is_allowed_only_outside_production():
     config = db.build_database_config(
         {
             "NEON_DATABASE_URL": (
-                "postgresql://test_user:test_password@localhost/test_db"
-                "?sslmode=require"
+                "postgresql://test_user:test_password@localhost/test_db?sslmode=require"
             ),
             "ALLOW_INSECURE_DB_SSL": "true",
         }
@@ -167,6 +155,7 @@ def test_connection_pool_startup_failure_is_sanitized():
     assert "secret connection details" not in str(exc_info.value)
     mock_pool.close.assert_called_once()
 
+
 def test_health_check_requires_initialized_pool():
     with patch.object(db, "_pool", None):
         with pytest.raises(RuntimeError, match="health check failed"):
@@ -210,6 +199,7 @@ def test_postgres_select_one_integration():
     finally:
         pool.close()
 
+
 def test_pool_constructor_failure_cleans_up_ca_file():
     dummy_config = db.DatabaseConfig(
         conninfo="postgresql://localhost/test_db",
@@ -231,15 +221,14 @@ def test_pool_constructor_failure_cleans_up_ca_file():
     assert "secret connection details" not in str(exc_info.value)
     mock_unlink.assert_called_once_with("temporary-test-ca.crt")
 
+
 def test_inline_ca_takes_precedence_over_ca_file(tmp_path):
     ca_file = tmp_path / "file-ca.crt"
     ca_file.write_text("file certificate", encoding="utf-8")
 
     config = db.build_database_config(
         {
-            "NEON_DATABASE_URL": (
-                "postgresql://test_user:test_password@localhost/test_db"
-            ),
+            "NEON_DATABASE_URL": ("postgresql://test_user:test_password@localhost/test_db"),
             "DB_SSL_CA": "inline certificate\\nsecond line",
             "DB_SSL_CA_FILE": str(ca_file),
         }
@@ -256,6 +245,7 @@ def test_inline_ca_takes_precedence_over_ca_file(tmp_path):
         if config.ca_temp_file:
             os.unlink(config.ca_temp_file)
 
+
 def test_ca_file_is_used_when_inline_ca_is_missing(tmp_path):
     from urllib.parse import parse_qs, urlsplit
 
@@ -264,9 +254,7 @@ def test_ca_file_is_used_when_inline_ca_is_missing(tmp_path):
 
     config = db.build_database_config(
         {
-            "NEON_DATABASE_URL": (
-                "postgresql://test_user:test_password@localhost/test_db"
-            ),
+            "NEON_DATABASE_URL": ("postgresql://test_user:test_password@localhost/test_db"),
             "DB_SSL_CA_FILE": str(ca_file),
         }
     )

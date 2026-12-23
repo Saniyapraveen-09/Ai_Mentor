@@ -1,3 +1,4 @@
+import { captureLogs } from "./helpers/captureLogs.js";
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -45,7 +46,6 @@ const originals = {
   createLesson: Lesson.create,
   findByPkLesson: Lesson.findByPk,
   findOnePreferences: Preferences.findOne,
-  consoleWarn: console.warn,
   fetch: globalThis.fetch,
 };
 
@@ -58,7 +58,6 @@ const originalOAuthEnv = {
 
 let server;
 let baseUrl;
-const loggedWarnings = [];
 
 before(async () => {
   AIVideo.findOne = async () => null; // cache miss so it proceeds to generation
@@ -82,10 +81,6 @@ before(async () => {
       return { id: `bull-job-${queueCalls.length}` };
     },
   });
-
-  console.warn = (...args) => {
-    loggedWarnings.push(args.join(" "));
-  };
 
   // Mock external AI service provider fetch for syllabus generation
   process.env.OAUTH_TOKEN_URL = "https://oauth.test/token";
@@ -142,8 +137,11 @@ after(async () => {
   Lesson.create = originals.createLesson;
   Lesson.findByPk = originals.findByPkLesson;
   Preferences.findOne = originals.findOnePreferences;
-  console.warn = originals.consoleWarn;
   globalThis.fetch = originals.fetch;
+  for (const [key, value] of Object.entries(originalOAuthEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   await closeVideoQueue();
   await new Promise((resolve) => server.close(resolve));
 });
@@ -151,7 +149,6 @@ after(async () => {
 beforeEach(() => {
   queueCalls.length = 0;
   syllabusProviderCalls.length = 0;
-  loggedWarnings.length = 0;
 });
 
 const postGenerate = (userId, body = {}) => {
@@ -210,7 +207,8 @@ test("user within limit successfully triggers generation and enqueues job", asyn
   assert.equal(queueCalls[0].data.celebrity, "salman");
 });
 
-test("enforces per-user limit with 429 response, Retry-After header, blocks queue execution, and does not log raw user IDs or IPs", async () => {
+test("enforces per-user limit with 429 response, Retry-After header, blocks queue execution, and does not log raw user IDs or IPs", async (t) => {
+  const records = captureLogs(t.mock);
   // User 1 makes requests up to the max limit (2 allowed per 500ms)
   await new Promise((resolve) => setTimeout(resolve, 600));
 
@@ -243,6 +241,9 @@ test("enforces per-user limit with 429 response, Retry-After header, blocks queu
   // Rejected request must NOT enqueue another job or call AI service
   assert.equal(queueCalls.length, 2, "Queue should not receive jobs for rejected 429 requests");
 
+  const loggedWarnings = records
+    .filter((row) => row.level === 40)
+    .map((row) => JSON.stringify(row));
   // Verify sensitive payload is not leaked in response or logs
   assert.ok(!JSON.stringify(data3).includes("super-secret-user-prompt"));
   assert.ok(!loggedWarnings.some((w) => w.includes("super-secret-user-prompt")));
@@ -352,6 +353,7 @@ test("real database-backed concurrency test: creates only one DB record and one 
         type: DataTypes.INTEGER,
         allowNull: false,
       },
+      voiceKey: { type: DataTypes.STRING, defaultValue: "", allowNull: false },
       celebrity: {
         type: DataTypes.STRING,
         allowNull: false,
@@ -381,7 +383,7 @@ test("real database-backed concurrency test: creates only one DB record and one 
       indexes: [
         {
           unique: true,
-          fields: ["courseId", "lessonId", "celebrity"],
+          fields: ["courseId", "lessonId", "celebrity", "voiceKey"],
         },
       ],
     },

@@ -58,8 +58,8 @@ function ToastItem({ toast, onDismiss }) {
   return (
     <div
       className={`
-        relative w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border
-        bg-card shadow-2xl overflow-hidden pointer-events-auto
+        relative w-80 max-w-[calc(100vw-2rem)] rounded-card border border-border
+        bg-card shadow-lg overflow-hidden pointer-events-auto
         transition-all duration-300 ease-out
         ${config.bg}
     ${visible ? "translate-y-0 opacity-100" : "-translate-y-4 opacity-0"}
@@ -82,7 +82,7 @@ function ToastItem({ toast, onDismiss }) {
         )}
         <button
           onClick={() => onDismiss(toast.id)}
-          className="shrink-0 w-6 h-6 rounded-lg flex items-center justify-center text-muted hover:text-main hover:bg-canvas-alt transition-all"
+          className="shrink-0 w-6 h-6 rounded-control flex items-center justify-center text-muted hover:text-main hover:bg-canvas-alt transition-all"
         >
           <X className="w-3.5 h-3.5" />
         </button>

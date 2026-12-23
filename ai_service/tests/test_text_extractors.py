@@ -69,9 +69,7 @@ def test_fenced_code_blocks_are_preserved(code):
 def test_markdown_heading_inside_code_fence_is_ignored():
     content = "```python\n# Not a heading\n```\n# Real heading"
     result = extract_text(content.encode(), "notes.md")
-    assert result.structure_hints["headings"] == [
-        {"level": 1, "text": "Real heading"}
-    ]
+    assert result.structure_hints["headings"] == [{"level": 1, "text": "Real heading"}]
 
 
 def test_binary_file_renamed_as_txt_is_rejected():
@@ -102,6 +100,7 @@ def test_content_type_does_not_override_file_validation():
 
 def test_unicode_is_normalized_to_nfc():
     assert normalize_text("e\u0301") == "\u00e9"
+
 
 def test_invalid_filename_raises_typed_error():
     registry = TextExtractorRegistry()

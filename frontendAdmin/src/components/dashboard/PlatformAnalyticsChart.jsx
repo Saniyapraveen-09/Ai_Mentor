@@ -214,11 +214,11 @@ function PlatformAnalyticsChart({ analyticsData }) {
   return (
     <section
       aria-label="Platform Analytics"
-      className="rounded-2xl border border-border bg-card p-6 shadow-sm"
+      className="rounded-card border border-border bg-card p-6 shadow-card"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
+          <div className="p-2 rounded-control bg-blue-500/10 text-blue-500">
             <BarChart3 className="w-5 h-5" aria-hidden="true" />
           </div>
           <h3 className="text-base font-semibold text-main dark:text-white">Platform Analytics</h3>

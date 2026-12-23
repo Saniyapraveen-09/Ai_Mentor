@@ -80,9 +80,7 @@ async def extract_pdf_text(
         raise ValueError("PDF extraction limits must be greater than zero.")
 
     if len(pdf_bytes) > max_bytes:
-        raise PdfLimitExceededError(
-            f"PDF exceeds the {max_bytes}-byte size limit."
-        )
+        raise PdfLimitExceededError(f"PDF exceeds the {max_bytes}-byte size limit.")
 
     worker_path = (
         Path(_worker_path)
@@ -112,9 +110,7 @@ async def extract_pdf_text(
             process.kill()
             await process.communicate()
 
-        raise PdfTimeoutError(
-            f"PDF extraction exceeded {timeout_seconds} seconds."
-        ) from exc
+        raise PdfTimeoutError(f"PDF extraction exceeded {timeout_seconds} seconds.") from exc
 
     except asyncio.CancelledError:
         if process is not None and process.returncode is None:
@@ -123,48 +119,32 @@ async def extract_pdf_text(
         raise
 
     except OSError as exc:
-        raise CorruptPdfError(
-            "Could not start the PDF extraction worker."
-        ) from exc
+        raise CorruptPdfError("Could not start the PDF extraction worker.") from exc
 
     if process.returncode != 0:
-        raise CorruptPdfError(
-            "PDF extraction worker failed."
-        )
+        raise CorruptPdfError("PDF extraction worker failed.")
 
     try:
         result = json.loads(stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CorruptPdfError(
-            "PDF extraction worker returned invalid output."
-        ) from exc
+        raise CorruptPdfError("PDF extraction worker returned invalid output.") from exc
 
     if not isinstance(result, dict):
-        raise CorruptPdfError(
-            "PDF extraction worker returned invalid output."
-        )
+        raise CorruptPdfError("PDF extraction worker returned invalid output.")
 
     error = result.get("error")
 
     if error == "encrypted":
-        raise EncryptedPdfError(
-            result.get("message", "PDF is encrypted.")
-        )
+        raise EncryptedPdfError(result.get("message", "PDF is encrypted."))
 
     if error == "page_limit":
-        raise PdfLimitExceededError(
-            result.get("message", "PDF exceeds the page limit.")
-        )
+        raise PdfLimitExceededError(result.get("message", "PDF exceeds the page limit."))
 
     if error == "no_text":
-        raise NoExtractableTextError(
-            result.get("message", "PDF contains no extractable text.")
-        )
+        raise NoExtractableTextError(result.get("message", "PDF contains no extractable text."))
 
     if error == "corrupt":
-        raise CorruptPdfError(
-            result.get("message", "PDF could not be parsed.")
-        )
+        raise CorruptPdfError(result.get("message", "PDF could not be parsed."))
 
     if error:
         raise CorruptPdfError("Unknown PDF extraction error.")
@@ -184,6 +164,4 @@ async def extract_pdf_text(
         ]
 
     except (KeyError, TypeError, ValueError) as exc:
-        raise CorruptPdfError(
-            "PDF extraction worker returned invalid page data."
-        ) from exc
+        raise CorruptPdfError("PDF extraction worker returned invalid page data.") from exc

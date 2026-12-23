@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 let testId = 0;
 
 async function loadClient() {
-  return import(`../utils/oauthClient.js?test=${++testId}`);
+  return import(`../../shared/server/ai-client.mjs?test=${++testId}`);
 }
 
 function configure() {
@@ -75,4 +75,24 @@ test("shares simultaneous token requests", async (t) => {
 
   assert.deepEqual(results, ["shared-token", "shared-token", "shared-token"]);
   assert.equal(calls, 1);
+});
+
+test("AI requests use both credentials and isolate access tokens by scope", async (t) => {
+  configure();
+  const { getAIServiceHeaders } = await loadClient();
+  const previousFetch = global.fetch;
+  t.after(() => {
+    global.fetch = previousFetch;
+    configure();
+  });
+  global.fetch = async (_url, { body }) =>
+    Response.json({ access_token: body.get("scope"), expires_in: 3600 });
+  await assert.rejects(getAIServiceHeaders(" "), /credential/);
+  const first = getAIServiceHeaders("service");
+  process.env.OAUTH_SCOPE = "different";
+  const second = getAIServiceHeaders("service");
+  assert.deepEqual(await first, { Authorization: "Bearer ai:access", "x-service-key": "service" });
+  assert.equal((await second).Authorization, "Bearer different");
+  delete process.env.OAUTH_CLIENT_SECRET;
+  await assert.rejects(getAIServiceHeaders("service"), /configuration is missing/);
 });

@@ -9,10 +9,7 @@ def normalize_text(text: str) -> str:
 
     text = unicodedata.normalize("NFC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = "".join(
-        char for char in text
-        if char in "\n\t" or unicodedata.category(char) != "Cc"
-    )
+    text = "".join(char for char in text if char in "\n\t" or unicodedata.category(char) != "Cc")
 
     lines = text.split("\n")
     result = []

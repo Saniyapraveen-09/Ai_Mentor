@@ -11,11 +11,7 @@ if (!npmCli) {
 
 const npmProjects = [".", "backend", "frontend", "backendAdmin", "frontendAdmin"];
 const aiOnly = process.argv.includes("--ai-only");
-const aiVenv = process.env.AI_SERVICE_VENV || join(root, "ai_service", ".venv");
-const aiPython =
-  process.platform === "win32"
-    ? join(aiVenv, "Scripts", "python.exe")
-    : join(aiVenv, "bin", "python");
+const { python: aiPython, venv: aiVenv } = require("./python.cjs");
 
 function run(command, args, cwd, label, env = process.env) {
   console.log(`\n[INSTALL] ${label}`);
@@ -71,6 +67,7 @@ function validateEnvNames(file) {
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
     "AI_SERVICE_KEY",
+    "MAX_AVATAR_DOWNLOAD_BYTES",
     "RAG_ENABLED",
     "RAG_EMBEDDING_MODEL",
     "RAG_EMBEDDING_DIMENSIONS",
@@ -94,7 +91,26 @@ console.log("Installs Node applications and the isolated Python AI environment."
 
 requireTool("node", "Node.js");
 requireTool("npm", "npm");
-requireTool("python", "Python");
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 24 || (major === 24 && minor < 12)) {
+  console.error("[FAILED] Node.js 24.12 or later is required.");
+  process.exit(1);
+}
+const interpreter = existsSync(aiPython)
+  ? aiPython
+  : findCommand("python3.11")
+    ? "python3.11"
+    : findCommand("python")
+      ? "python"
+      : "python3";
+requireTool(interpreter, "Python");
+run(
+  interpreter,
+  ["-c", "import sys; assert sys.version_info >= (3, 11), 'Python 3.11+ required'"],
+  root,
+  "Python version",
+);
+requireTool("ffprobe", "FFprobe");
 requireTool("ffmpeg", "FFmpeg");
 
 if (!aiOnly) {
@@ -111,7 +127,8 @@ if (!aiOnly) {
 }
 
 if (!existsSync(aiPython)) {
-  run("python", ["-m", "venv", aiVenv], root, `Create AI virtual environment | ${aiVenv}`);
+  if (process.env.AI_SERVICE_PYTHON) throw new Error("AI_SERVICE_PYTHON does not exist");
+  run(interpreter, ["-m", "venv", aiVenv], root, `Create AI virtual environment | ${aiVenv}`);
 } else {
   console.log(`\n[OK] AI virtual environment reused | ${aiVenv}`);
 }
@@ -131,7 +148,15 @@ run(
 );
 run(
   aiPython,
-  ["-m", "pip", "install", "-r", requirements],
+  [
+    "-m",
+    "pip",
+    "install",
+    "-r",
+    requirements,
+    "-r",
+    join(root, "ai_service", "backend", "requirements-dev.txt"),
+  ],
   root,
   "Install AI service packages",
   pythonEnv,
@@ -149,18 +174,16 @@ run(
   pythonEnv,
 );
 
-if (process.platform === "win32") {
-  const redis = spawnSync("powershell.exe", [
-    "-NoProfile",
-    "-Command",
-    "if (Get-NetTCPConnection -LocalPort 6379 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }",
-  ]);
-  if (redis.status === 0) console.log("[OK] Redis-compatible service available | port=6379");
-  else
-    console.warn(
-      "[WARN] Redis is not listening on port 6379. Video jobs require Redis or Memurai.",
-    );
-}
+const redis = require("node:net").connect({
+  host: process.env.REDIS_HOST || "127.0.0.1",
+  port: Number(process.env.REDIS_PORT || 6379),
+});
+redis.setTimeout(2000);
+redis.once("connect", () => redis.end());
+redis.once("error", () =>
+  console.warn("[WARN] Redis unavailable. Queued video jobs require Redis."),
+);
+redis.once("timeout", () => redis.destroy(new Error("Redis timeout")));
 
 console.log("\n[READY] All detected project dependencies and the AI environment are installed.");
-console.log("[NEXT] Run: npm run dev");
+console.log("[NEXT] Configure the database, run npm run db:migrate, then npm run dev");

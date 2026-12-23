@@ -1,3 +1,4 @@
+import "../../shared/server/prime-test-token.mjs";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -107,6 +108,7 @@ test("chunk preview proxies sample text and returns structured chunks", async ()
   assert.equal(response.status, 200);
   assert.deepEqual(body, result);
   assert.equal(serviceCalls.length, 1);
+  assert.equal(serviceCalls[0].init.headers.Authorization, "Bearer fixture-token");
   assert.equal(serviceCalls[0].init.headers["x-service-key"], "test-service-key");
   assert.deepEqual(JSON.parse(serviceCalls[0].init.body), {
     text: "# Event Loop\n\nThe event loop schedules callbacks.",
